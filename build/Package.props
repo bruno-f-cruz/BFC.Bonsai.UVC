@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <Authors>Bruno F. Cruz</Authors>
+    <Copyright>Copyright © Bruno F. Cruz</Copyright>
+    <PackageProjectUrl>https://github.com/bruno-f-cruz/BFC.ArduCam</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+</Project>

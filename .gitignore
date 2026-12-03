@@ -1,0 +1,8 @@
+docs/superpowers/
+spikes/
+.vs/
+**/.bonsai/Bonsai.exe
+**/.bonsai/Packages/
+**/.bonsai/Settings/
+/artifacts/
+.superpowers/
