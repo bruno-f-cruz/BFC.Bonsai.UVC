@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFrameworks>net472</TargetFrameworks>
+    <UseWindowsForms>true</UseWindowsForms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <OpenCvRuntimeDir>$(NuGetPackageRoot)opencv.net.runtime.win-x64\2.4.13\runtimes\win-x64\native\vc14\bin\</OpenCvRuntimeDir>
   </PropertyGroup>

@@ -115,7 +115,7 @@ namespace BFC.Bonsai.ArduCam
 
         protected override void WndProc(ref Message m)
         {
-            if (!disposed && guiContext.Handle != null)
+            if (!disposed && !guiContext.IsNull)
             {
                 ImGuiImplWin32.SetCurrentContext(guiContext);
                 if (ImGuiImplWin32.WndProcHandler(Handle, (uint)m.Msg, (nuint)m.WParam.ToInt64(), m.LParam) != 0)
