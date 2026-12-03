@@ -38,15 +38,32 @@ namespace BFC.Bonsai.ArduCam
         [Description("The USB serial number burned into the camera to open. The drop-down lists connected Arducam cameras.")]
         public string? SerialNumber { get; set; }
 
-        /// <summary>Gets or sets the frame width in pixels. Changing it restarts the capture.</summary>
+        /// <summary>Gets or sets the frame size as "WIDTHxHEIGHT", e.g. 1920x1080. Changing it restarts the capture.</summary>
+        [TypeConverter(typeof(ResolutionConverter))]
         [Category("Stream")]
-        [Description("The frame width in pixels. Leave unset for the camera default. Changing it restarts the capture.")]
-        public int? Width { get => Get<int?>(SettingNames.Width); set => Set(SettingNames.Width, value); }
-
-        /// <summary>Gets or sets the frame height in pixels. Changing it restarts the capture.</summary>
-        [Category("Stream")]
-        [Description("The frame height in pixels. Leave unset for the camera default. Changing it restarts the capture.")]
-        public int? Height { get => Get<int?>(SettingNames.Height); set => Set(SettingNames.Height, value); }
+        [Description("The frame size as WIDTHxHEIGHT, e.g. 1920x1080. The drop-down lists the sizes the camera supports for the selected PixelFormat. Leave unset for the camera default. Changing it restarts the capture.")]
+        public string? Resolution
+        {
+            get
+            {
+                var width = Get<int?>(SettingNames.Width);
+                var height = Get<int?>(SettingNames.Height);
+                return width.HasValue && height.HasValue ? ResolutionConverter.Format(width.Value, height.Value) : null;
+            }
+            set
+            {
+                if (ResolutionConverter.TryParse(value, out var width, out var height))
+                {
+                    Set(SettingNames.Width, width);
+                    Set(SettingNames.Height, height);
+                }
+                else
+                {
+                    Set(SettingNames.Width, (int?)null);
+                    Set(SettingNames.Height, (int?)null);
+                }
+            }
+        }
 
         /// <summary>Gets or sets the frame rate in frames per second. Changing it restarts the capture.</summary>
         [Category("Stream")]
@@ -130,11 +147,8 @@ namespace BFC.Bonsai.ArduCam
         public int? BacklightCompensation { get => Get<int?>(SettingNames.BacklightCompensation); set => Set(SettingNames.BacklightCompensation, value); }
 
         // XmlSerializer writes xsi:nil for unset nullable values; these keep workflow files free of them.
-        /// <summary>Determines whether Width is set and should be serialized.</summary>
-        public bool ShouldSerializeWidth() => Width.HasValue;
-
-        /// <summary>Determines whether Height is set and should be serialized.</summary>
-        public bool ShouldSerializeHeight() => Height.HasValue;
+        /// <summary>Determines whether Resolution is set and should be serialized.</summary>
+        public bool ShouldSerializeResolution() => Resolution != null;
 
         /// <summary>Determines whether FrameRate is set and should be serialized.</summary>
         public bool ShouldSerializeFrameRate() => FrameRate.HasValue;

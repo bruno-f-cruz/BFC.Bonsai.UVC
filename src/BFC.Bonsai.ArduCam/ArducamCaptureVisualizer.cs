@@ -196,6 +196,7 @@ namespace BFC.Bonsai.ArduCam
             ImGui.Text(device != null ? $"Camera {device.Info.Serial}" : "Camera not open");
             if (textureWidth > 0) ImGui.Text($"{textureWidth} x {textureHeight}");
             DrawPixelFormat();
+            DrawResolution();
             if (ImGui.Button("Reset all")) model.ResetAll();
             ImGui.Separator();
 
@@ -244,6 +245,26 @@ namespace BFC.Bonsai.ArduCam
                     if (ImGui.Selectable(format, format == capture.PixelFormat))
                         {
                         capture.Settings.Set(SettingNames.PixelFormat, format, ChangeOrigin.Ui);
+                        gridRefreshRequested = true;
+                    }
+                ImGui.EndCombo();
+            }
+        }
+
+        void DrawResolution()
+        {
+            var capture = node;
+            if (capture?.Device == null) return;
+
+            var current = capture.Resolution ?? "(camera default)";
+            ImGui.SetNextItemWidth(PanelWidth - 120f);
+            if (ImGui.BeginCombo("Resolution", current))
+            {
+                // Re-read on open: the valid sizes depend on the selected pixel format.
+                foreach (var size in ResolutionConverter.Supported(capture.Device.Info.Serial, capture.PixelFormat))
+                    if (ImGui.Selectable(size, size == capture.Resolution))
+                    {
+                        capture.Resolution = size;
                         gridRefreshRequested = true;
                     }
                 ImGui.EndCombo();

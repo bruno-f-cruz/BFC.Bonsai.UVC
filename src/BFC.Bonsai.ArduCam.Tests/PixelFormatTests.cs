@@ -55,5 +55,37 @@ namespace BFC.Bonsai.ArduCam.Tests
             var values = converter.GetStandardValues(new Context { Instance = node })!.Cast<string>().ToArray();
             CollectionAssert.AreEqual(new[] { "MJPG", "YUY2" }, values.OrderBy(v => v).ToArray());
         }
+
+        [TestMethod]
+        public void Resolution_MapsToWidthAndHeight_AndClears()
+        {
+            var node = new ArducamCapture { Resolution = "1920x1080" };
+            Assert.AreEqual(1920, node.Settings.Get<int?>(SettingNames.Width));
+            Assert.AreEqual(1080, node.Settings.Get<int?>(SettingNames.Height));
+            Assert.AreEqual("1920x1080", node.Resolution);
+            Assert.IsTrue(node.ShouldSerializeResolution());
+
+            node.Settings.Set(SettingNames.Width, 640, ChangeOrigin.Ui);
+            node.Settings.Set(SettingNames.Height, 480, ChangeOrigin.Ui);
+            Assert.AreEqual("640x480", node.Resolution);
+
+            node.Resolution = null;
+            Assert.IsNull(node.Settings.Get<int?>(SettingNames.Width));
+            Assert.IsNull(node.Resolution);
+            Assert.IsFalse(node.ShouldSerializeResolution());
+        }
+
+        [TestMethod]
+        public void ResolutionDropDown_OnRealCamera_ListsSizesForThePixelFormat()
+        {
+            var cameras = ArducamDeviceLocator.List();
+            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
+            var yuy2 = ResolutionConverter.Supported(cameras[0].Serial, "YUY2");
+            var mjpg = ResolutionConverter.Supported(cameras[0].Serial, "MJPG");
+            Console.WriteLine("YUY2: " + string.Join(", ", yuy2) + " | MJPG: " + string.Join(", ", mjpg));
+            Assert.IsTrue(yuy2.Count > 0 && mjpg.Count > yuy2.Count);
+            var converter = System.ComponentModel.TypeDescriptor.GetProperties(new ArducamCapture())["Resolution"]!.Converter;
+            Assert.IsTrue(converter.GetStandardValuesSupported());
+        }
     }
 }

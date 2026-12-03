@@ -81,4 +81,57 @@ namespace BFC.Bonsai.ArduCam
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext? context) =>
             new StandardValuesCollection(Supported((context?.Instance as ArducamCapture)?.SerialNumber).ToList());
     }
+
+    /// <summary>
+    /// Offers the frame sizes the selected camera supports (for the node's pixel format) as a "WIDTHxHEIGHT" drop-down.
+    /// </summary>
+    public class ResolutionConverter : StringConverter
+    {
+        internal static string Format(int width, int height) => width + "x" + height;
+
+        internal static bool TryParse(string? text, out int width, out int height)
+        {
+            width = height = 0;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            var parts = text!.Trim().ToLowerInvariant().Split('x');
+            return parts.Length == 2 && int.TryParse(parts[0].Trim(), out width) && int.TryParse(parts[1].Trim(), out height)
+                && width > 0 && height > 0;
+        }
+
+        /// <summary>Returns the sizes the camera offers for <paramref name="pixelFormat"/> (all formats when null), largest first.</summary>
+        internal static IReadOnlyList<string> Supported(string? serial, string? pixelFormat)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(serial))
+                {
+                    return DirectShowFormats.Query(ArducamDeviceLocator.Find(serial!).DevicePath)
+                        .Where(f => pixelFormat == null || f.PixelFormat == pixelFormat)
+                        .Select(f => (f.Width, f.Height))
+                        .Distinct()
+                        .OrderByDescending(s => (long)s.Width * s.Height)
+                        .Select(s => Format(s.Width, s.Height))
+                        .ToList();
+                }
+            }
+            catch (Exception)
+            {
+                // The property grid must never crash because the camera cannot be queried.
+            }
+            return new string[0];
+        }
+
+        /// <inheritdoc/>
+        public override bool GetStandardValuesSupported(ITypeDescriptorContext? context) => true;
+
+        /// <inheritdoc/>
+        public override bool GetStandardValuesExclusive(ITypeDescriptorContext? context) => false;
+
+        /// <inheritdoc/>
+        public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext? context)
+        {
+            var node = context?.Instance as ArducamCapture;
+            return new StandardValuesCollection(Supported(node?.SerialNumber, node?.PixelFormat).ToList());
+        }
+    }
 }

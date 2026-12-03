@@ -15,7 +15,7 @@ Add an **ArducamCapture** source and pick a camera from the `SerialNumber` drop-
 | Group | Properties |
 | --- | --- |
 | Device | `SerialNumber` |
-| Stream | `Width`, `Height`, `FrameRate`, `PixelFormat` (MJPG/YUY2). Changing these restarts the capture. |
+| Stream | `Resolution` (drop-down of the sizes the camera supports for the chosen format, e.g. `1920x1080`), `FrameRate`, `PixelFormat` (drop-down of the formats the camera supports). Changing these restarts the capture. |
 | Focus | `AutoFocus`, `Focus` |
 | Exposure | `AutoExposure`, `Exposure` (log2 seconds), `Gain` |
 | Color | `AutoWhiteBalance`, `WhiteBalance` (Kelvin) |
