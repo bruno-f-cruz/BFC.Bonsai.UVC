@@ -32,6 +32,7 @@ namespace BFC.Bonsai.ArduCam
         ControlsViewModel? viewModel;
         IUIService? uiService;
         IplImage? pendingFrame;
+        System.Collections.Generic.IReadOnlyList<string>? supportedFormats;
         int texture;
         int textureWidth;
         int textureHeight;
@@ -194,6 +195,7 @@ namespace BFC.Bonsai.ArduCam
             var device = node?.Device;
             ImGui.Text(device != null ? $"Camera {device.Info.Serial}" : "Camera not open");
             if (textureWidth > 0) ImGui.Text($"{textureWidth} x {textureHeight}");
+            DrawPixelFormat();
             if (ImGui.Button("Reset all")) model.ResetAll();
             ImGui.Separator();
 
@@ -223,6 +225,28 @@ namespace BFC.Bonsai.ArduCam
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Reset##" + info.Name)) model.Reset(info.Name);
                 ImGui.Spacing();
+            }
+        }
+
+        void DrawPixelFormat()
+        {
+            var capture = node;
+            if (capture == null) return;
+            if (supportedFormats == null && capture.Device != null)
+                supportedFormats = PixelFormatConverter.Supported(capture.Device.Info.Serial);
+            if (supportedFormats == null) return;
+
+            var current = capture.PixelFormat ?? "(camera default)";
+            ImGui.SetNextItemWidth(PanelWidth - 120f);
+            if (ImGui.BeginCombo("Pixel format", current))
+            {
+                foreach (var format in supportedFormats)
+                    if (ImGui.Selectable(format, format == capture.PixelFormat))
+                        {
+                        capture.Settings.Set(SettingNames.PixelFormat, format, ChangeOrigin.Ui);
+                        gridRefreshRequested = true;
+                    }
+                ImGui.EndCombo();
             }
         }
 

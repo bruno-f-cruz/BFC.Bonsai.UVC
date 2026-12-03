@@ -45,11 +45,31 @@ namespace BFC.Bonsai.ArduCam
     }
 
     /// <summary>
-    /// Offers the common pixel formats (FOURCC codes) as a drop-down, while accepting any four-character code.
+    /// Offers the pixel formats (FOURCC codes) the selected camera supports as a drop-down, falling back to the common
+    /// ones when the camera cannot be queried. Any four-character code is still accepted.
     /// </summary>
     public class PixelFormatConverter : StringConverter
     {
-        static readonly string[] Formats = { "MJPG", "YUY2" };
+        static readonly string[] Fallback = { "MJPG", "YUY2" };
+
+        /// <summary>Returns the pixel formats the camera with the given serial offers, or the common ones.</summary>
+        internal static IReadOnlyList<string> Supported(string? serial)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(serial))
+                {
+                    var formats = DirectShowFormats.Query(ArducamDeviceLocator.Find(serial!).DevicePath)
+                        .Select(f => f.PixelFormat).Distinct().ToList();
+                    if (formats.Count > 0) return formats;
+                }
+            }
+            catch (Exception)
+            {
+                // Fall through: the property grid must never crash because the camera cannot be queried.
+            }
+            return Fallback;
+        }
 
         /// <inheritdoc/>
         public override bool GetStandardValuesSupported(ITypeDescriptorContext? context) => true;
@@ -59,6 +79,6 @@ namespace BFC.Bonsai.ArduCam
 
         /// <inheritdoc/>
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext? context) =>
-            new StandardValuesCollection(Formats);
+            new StandardValuesCollection(Supported((context?.Instance as ArducamCapture)?.SerialNumber).ToList());
     }
 }

@@ -3,7 +3,7 @@
   <WindowState>Maximized</WindowState>
   <EditorTheme>Light</EditorTheme>
   <AnnotationPanelSize>265</AnnotationPanelSize>
-  <ExplorerSplitterDistance>628</ExplorerSplitterDistance>
+  <ExplorerSplitterDistance>319</ExplorerSplitterDistance>
   <DesktopBounds>
     <X>-1489</X>
     <Y>305</Y>
@@ -11,6 +11,10 @@
     <Height>447</Height>
   </DesktopBounds>
   <RecentlyUsedFiles>
+    <RecentlyUsedFile>
+      <Timestamp>2026-12-03T14:58:52.1072830-08:00</Timestamp>
+      <Name>C:\git\bruno-f-cruz\BFC.ArduCam\docs\workflows\arducam-capture.bonsai</Name>
+    </RecentlyUsedFile>
     <RecentlyUsedFile>
       <Timestamp>2026-05-25T13:14:08.3632607-07:00</Timestamp>
       <Name>C:\git\bruno-f-cruz\BFC.Bonsai.Tiff\artifacts\bin\BFC.Bonsai.Tiff\debug_net472\a.bonsai</Name>
