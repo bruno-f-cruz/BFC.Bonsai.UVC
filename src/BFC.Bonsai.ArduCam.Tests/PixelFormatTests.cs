@@ -33,5 +33,27 @@ namespace BFC.Bonsai.ArduCam.Tests
                 modes.Select(m => m.PixelFormat).Distinct().ToArray(),
                 PixelFormatConverter.Supported(cameras[0].Serial).ToArray());
         }
+    
+        sealed class Context : System.ComponentModel.ITypeDescriptorContext
+        {
+            public object? Instance { get; set; }
+            public System.ComponentModel.IContainer? Container => null;
+            public System.ComponentModel.PropertyDescriptor? PropertyDescriptor => null;
+            public void OnComponentChanged() { }
+            public bool OnComponentChanging() => true;
+            public object? GetService(Type serviceType) => null;
+        }
+
+        [TestMethod]
+        public void PropertyGridDropDown_OnNode_ListsCameraFormats()
+        {
+            var cameras = ArducamDeviceLocator.List();
+            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
+            var node = new ArducamCapture { SerialNumber = cameras[0].Serial };
+            var converter = System.ComponentModel.TypeDescriptor.GetProperties(node)["PixelFormat"]!.Converter;
+            Assert.IsTrue(converter.GetStandardValuesSupported());
+            var values = converter.GetStandardValues(new Context { Instance = node })!.Cast<string>().ToArray();
+            CollectionAssert.AreEqual(new[] { "MJPG", "YUY2" }, values.OrderBy(v => v).ToArray());
+        }
     }
 }
