@@ -73,29 +73,30 @@ namespace BFC.Bonsai.UVC.Tests
     public class UvcDeviceTests
     {
         [TestMethod]
-        public void Acquire_SameSerialSharesOneDeviceAndLastReleaseDisposesBackend()
+        public void Acquire_CameraAlreadyInUseThrows_EvenWithTheSameSettings()
+        {
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
+            var settings = new UvcSettings();
+            using (registry.Acquire("SN0001", settings))
+            {
+                var ex = Assert.ThrowsException<InvalidOperationException>(() => registry.Acquire("sn0001", settings));
+                StringAssert.Contains(ex.Message, "already in use");
+            }
+        }
+
+        [TestMethod]
+        public void Acquire_AfterReleaseOpensTheCameraAgain()
         {
             var factory = new FakeFactory();
             var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
 
-            var a = registry.Acquire("sn0001");
-            var b = registry.Acquire("SN0001");
-
-            Assert.AreSame(a.Device, b.Device);
+            var a = registry.Acquire("SN0001");
             Wait.Until(() => factory.Opened.Count == 1, "backend open");
             a.Dispose();
-            Assert.IsFalse(factory.Opened[0].Disposed);
-            b.Dispose();
             Wait.Until(() => factory.Opened[0].Disposed, "backend dispose");
-            Assert.AreEqual(1, factory.Opened.Count);
-        }
 
-        [TestMethod]
-        public void Acquire_SameSerialWithDifferentSettingsObjectThrows()
-        {
-            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
-            using (registry.Acquire("SN0001", new UvcSettings()))
-                Assert.ThrowsException<InvalidOperationException>(() => registry.Acquire("SN0001", new UvcSettings()));
+            using (registry.Acquire("SN0001"))
+                Wait.Until(() => factory.Opened.Count == 2, "reopen");
         }
 
         [TestMethod]

@@ -27,7 +27,7 @@ Every control is optional: **leave it unset and the camera keeps its own value**
 
 `Mode` lists only what the camera reports, so the format, size and frame rate always go together. A typed mode the camera does not offer is rejected in the property grid with the list of valid ones, and a saved workflow whose mode the camera does not offer stops at start with the same message. The visualizer shows the requested mode next to what is actually delivered (size and measured fps) and turns red when they differ.
 
-An error is also raised at start if the serial is empty, no camera has that serial, or **more than one** camera shares it (burn a unique serial into each camera).
+An error is also raised at start if the serial is empty, no camera has that serial, or **more than one** camera shares it (burn a unique serial into each camera). Each camera belongs to **one node**: a second `UvcCapture` with the same serial fails at start with "already in use".
 
 ### Visualizer
 

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// A reference to a shared <see cref="UvcDevice"/>. Disposing it releases the reference.
+    /// Exclusive ownership of an open <see cref="UvcDevice"/>. Disposing it closes the camera.
     /// </summary>
     public sealed class UvcDeviceLease : IDisposable
     {
@@ -28,7 +28,7 @@ namespace BFC.Bonsai.UVC
     }
 
     /// <summary>
-    /// Shares one open <see cref="UvcDevice"/> per camera serial, reference counted.
+    /// Opens cameras by serial and makes sure each camera is open in at most one place (one node, one camera).
     /// </summary>
     public sealed class UvcDeviceRegistry
     {
@@ -57,8 +57,8 @@ namespace BFC.Bonsai.UVC
             new UvcDeviceRegistry(new DirectShowPnpEnumerator(), new DirectShowCameraBackendFactory());
 
         /// <summary>
-        /// Opens (or shares) the camera with the given serial. Throws if it is not connected or the serial is ambiguous.
-        /// Sharing a camera between callers requires they use the same settings object.
+        /// Opens the camera with the given serial. Throws if it is not connected, the serial is ambiguous,
+        /// or the camera is already open (each camera belongs to one node).
         /// </summary>
         public UvcDeviceLease Acquire(string serial, UvcSettings? settings = null)
         {
@@ -68,15 +68,10 @@ namespace BFC.Bonsai.UVC
             lock (gate)
             {
                 if (entries.TryGetValue(key, out var existing) && !existing.Device.IsFaulted)
-                {
-                    if (settings != null && !ReferenceEquals(settings, existing.Device.Settings))
-                        throw new InvalidOperationException(
-                            $"Camera '{info.Serial}' is already in use by another node with different settings.");
-                    existing.Count++;
-                    return Lease(existing);
-                }
+                    throw new InvalidOperationException(
+                        $"Camera '{info.Serial}' is already in use by another node. Each camera can be opened by one node only.");
 
-                var entry = new Entry(key, new UvcDevice(info, settings ?? new UvcSettings(), factory)) { Count = 1 };
+                var entry = new Entry(key, new UvcDevice(info, settings ?? new UvcSettings(), factory));
                 entries[key] = entry;
                 return Lease(entry);
             }
@@ -88,7 +83,6 @@ namespace BFC.Bonsai.UVC
         {
             lock (gate)
             {
-                if (--entry.Count > 0) return;
                 if (entries.TryGetValue(entry.Key, out var current) && ReferenceEquals(current, entry))
                     entries.Remove(entry.Key);
             }
