@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -110,6 +111,16 @@ namespace BFC.Bonsai.UVC
             ReleaseControls();
             try
             {
+                // OpenCV only restarts the graph when the size changes, so a format change at the current size would
+                // be ignored. Go through another size of the requested format first.
+                if (pixelFormat != null && width.HasValue && height.HasValue &&
+                    (int)current.GetProperty(CaptureProperty.FrameWidth) == width.Value &&
+                    (int)current.GetProperty(CaptureProperty.FrameHeight) == height.Value)
+                {
+                    var other = Modes.Where(m => m.PixelFormat == pixelFormat && (m.Width != width || m.Height != height))
+                        .OrderBy(m => Math.Abs(m.Width * m.Height - width.Value * height.Value)).FirstOrDefault();
+                    if (other != null) Apply(current, other.Width, other.Height, null, pixelFormat);
+                }
                 Apply(current, width, height, frameRate, pixelFormat);
             }
             finally

@@ -60,5 +60,26 @@ namespace BFC.Bonsai.UVC.Tests
                 Assert.IsTrue(bright > dark + 20, $"expected brightness to raise mean pixel value (dark={dark:F1}, bright={bright:F1})");
             }
         }
+
+        // The camera starts in YUY2 640x480 (10 fps). Asking for MJPG at the same size must switch format,
+        // which shows as the frame rate rising above YUY2's limit.
+        [TestMethod]
+        public void RealCamera_SwitchingFormatAtTheSameSizeTakesEffect()
+        {
+            var cameras = UvcHardwareTests.TestCameras();
+            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
+
+            var node = new UvcCapture { SerialNumber = cameras[0].Serial, Mode = "MJPG 640x480 @ 30 fps" };
+            var size = "";
+            using (node.Generate().Subscribe(f => { size = $"{f.Width}x{f.Height}"; f.Dispose(); }))
+            {
+                Thread.Sleep(8000);
+                var fps = node.Device!.MeasuredFrameRate;
+                Console.WriteLine($"measured {fps:F1} fps at {size}");
+                Assert.AreEqual("640x480", size);
+                // Auto exposure can hold MJPG below 30 fps in dim light, but YUY2 at this size cannot exceed 10 fps.
+                Assert.IsTrue(fps > 13, $"expected MJPG 640x480 faster than YUY2's 10 fps, measured {fps:F1}");
+            }
+        }
     }
 }
