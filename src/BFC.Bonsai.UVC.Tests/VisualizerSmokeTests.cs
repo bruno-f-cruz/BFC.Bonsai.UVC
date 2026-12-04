@@ -51,6 +51,10 @@ namespace BFC.Bonsai.UVC.Tests
 
         static void RunOnStaThread(Action body)
         {
+            // CI runners have no GPU: the GL context is created but the ImGui OpenGL loader fails and the UI thread hangs.
+            if (string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase))
+                Assert.Inconclusive("No OpenGL on CI runners.");
+
             Exception? failure = null;
             var inconclusive = false;
             var thread = new Thread(() =>
