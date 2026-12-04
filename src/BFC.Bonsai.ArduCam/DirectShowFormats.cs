@@ -10,12 +10,16 @@ namespace BFC.Bonsai.ArduCam
     public sealed class VideoFormat
     {
         /// <summary>Initializes a new instance of the <see cref="VideoFormat"/> class.</summary>
-        public VideoFormat(string pixelFormat, int width, int height)
+        public VideoFormat(string pixelFormat, int width, int height, double maxFrameRate = 0)
         {
             PixelFormat = pixelFormat;
             Width = width;
             Height = height;
+            MaxFrameRate = maxFrameRate;
         }
+
+        /// <summary>Gets the highest frame rate the camera reports for this mode, or 0 if unknown.</summary>
+        public double MaxFrameRate { get; }
 
         /// <summary>Gets the four-character pixel format code, e.g. MJPG or YUY2.</summary>
         public string PixelFormat { get; }
@@ -122,7 +126,7 @@ namespace BFC.Bonsai.ArduCam
 
             return result
                 .GroupBy(f => (f.PixelFormat, f.Width, f.Height))
-                .Select(g => g.First())
+                .Select(g => g.OrderByDescending(f => f.MaxFrameRate).First())
                 .ToList();
         }
 
@@ -147,7 +151,12 @@ namespace BFC.Bonsai.ArduCam
                         var offset = media.FormatType == FormatVideoInfo ? 48 : 72;
                         var width = Marshal.ReadInt32(media.Format, offset + 4);
                         var height = Math.Abs(Marshal.ReadInt32(media.Format, offset + 8));
-                        if (width > 0 && height > 0) result.Add(new VideoFormat(fourCC, width, height));
+                        // MinFrameInterval sits at byte 104 of VIDEO_STREAM_CONFIG_CAPS; AvgTimePerFrame at byte 40
+                        // of the format block is the fallback. Both are in 100 ns units.
+                        var interval = size >= 112 ? Marshal.ReadInt64(caps, 104) : 0;
+                        if (interval <= 0) interval = Marshal.ReadInt64(media.Format, 40);
+                        var fps = interval > 0 ? Math.Round(1e7 / interval, 1) : 0;
+                        if (width > 0 && height > 0) result.Add(new VideoFormat(fourCC, width, height, fps));
                     }
                     finally
                     {

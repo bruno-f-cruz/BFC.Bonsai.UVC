@@ -79,7 +79,11 @@ namespace BFC.Bonsai.ArduCam
             procAmp = filter as IAMVideoProcAmp;
             cameraControl = filter as IAMCameraControl;
             Ranges = ReadRanges();
+            try { Modes = DirectShowFormats.Query(device.DevicePath); }
+            catch (Exception) { Modes = new VideoFormat[0]; }
         }
+
+        public IReadOnlyList<VideoFormat> Modes { get; }
 
         public IReadOnlyDictionary<string, ControlRange> Ranges { get; }
 

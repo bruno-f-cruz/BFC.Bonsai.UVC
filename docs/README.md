@@ -25,7 +25,9 @@ Every control is optional: **leave it unset and the camera keeps its own value**
 
 `SerialNumber` is read when the workflow starts; changing it while running has no effect until the next start.
 
-An error is raised at start if the serial is empty, no camera has that serial, or **more than one** camera shares it (burn a unique serial into each camera).
+The `Resolution` drop-down shows each mode's maximum frame rate, e.g. `1920x1080 (30 fps)`, and only lists sizes the camera offers for the selected `PixelFormat`. Typing an unsupported size or format in the property grid is rejected with the list of valid values. If the saved combination is not offered by the camera (e.g. after changing `PixelFormat`), the node stops with an error naming the valid sizes rather than silently streaming another mode. The visualizer shows the requested mode next to what is actually delivered (size and measured fps) and turns red when they differ or frames arrive slower than requested.
+
+An error is also raised at start if the serial is empty, no camera has that serial, or **more than one** camera shares it (burn a unique serial into each camera).
 
 ### Visualizer
 

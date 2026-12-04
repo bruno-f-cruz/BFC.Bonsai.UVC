@@ -39,6 +39,8 @@ namespace BFC.Bonsai.ArduCam
         volatile bool stopRequested;
         volatile bool faulted;
         volatile IReadOnlyDictionary<string, ControlRange>? ranges;
+        volatile IReadOnlyList<VideoFormat> modes = new VideoFormat[0];
+        long frameRateBits;
 
         internal ArducamDevice(ArducamDeviceInfo info, ArducamSettings settings, ICameraBackendFactory factory)
         {
@@ -62,6 +64,12 @@ namespace BFC.Bonsai.ArduCam
         /// <summary>Gets a value indicating whether the capture thread stopped because of an error.</summary>
         public bool IsFaulted => faulted;
 
+        /// <summary>Gets the stream modes the camera reports (empty until open, or when unknown).</summary>
+        public IReadOnlyList<VideoFormat> Modes => modes;
+
+        /// <summary>Gets the frame rate actually delivered by the camera, averaged over recent frames.</summary>
+        public double MeasuredFrameRate => BitConverter.Int64BitsToDouble(Interlocked.Read(ref frameRateBits));
+
         /// <summary>Gets the device-reported range for a control, or null if unsupported or the camera is not open yet.</summary>
         public ControlRange? GetRange(string controlName)
         {
@@ -81,10 +89,14 @@ namespace BFC.Bonsai.ArduCam
             {
                 backend = factory.Open(Info);
                 ranges = backend.Ranges;
+                modes = backend.Modes;
                 foreach (var pair in Settings.Snapshot())
                     if (pair.Value != null) pending.Enqueue(pair.Key);
 
                 var missing = 0;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var lastFrame = TimeSpan.Zero;
+                var rate = 0.0;
                 while (!stopRequested)
                 {
                     Drain(backend);
@@ -98,6 +110,14 @@ namespace BFC.Bonsai.ArduCam
                     }
 
                     missing = 0;
+                    var now = clock.Elapsed;
+                    var interval = (now - lastFrame).TotalSeconds;
+                    lastFrame = now;
+                    if (interval > 0)
+                    {
+                        rate = rate == 0 ? 1 / interval : rate * 0.9 + 0.1 / interval;
+                        Interlocked.Exchange(ref frameRateBits, BitConverter.DoubleToInt64Bits(rate));
+                    }
                     frames.OnNext(frame.Clone());
                 }
 
@@ -124,6 +144,15 @@ namespace BFC.Bonsai.ArduCam
 
             if (keys.Remove(StreamKey))
             {
+                // An unsupported mode would silently stream something else, so stop with a clear error instead.
+                var error = StreamModes.CheckSize(
+                    backend.Modes,
+                    Settings.Get<int?>(SettingNames.Width),
+                    Settings.Get<int?>(SettingNames.Height),
+                    Settings.Get<string?>(SettingNames.PixelFormat));
+                if (error != null) throw new InvalidOperationException($"Camera '{Info.Serial}': {error}");
+
+                Interlocked.Exchange(ref frameRateBits, 0);
                 backend.ConfigureStream(
                     Settings.Get<int?>(SettingNames.Width),
                     Settings.Get<int?>(SettingNames.Height),

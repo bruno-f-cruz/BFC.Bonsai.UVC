@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Numerics;
 using System.Windows.Forms;
 using System.Windows.Forms.Design;
@@ -32,7 +33,6 @@ namespace BFC.Bonsai.ArduCam
         ControlsViewModel? viewModel;
         IUIService? uiService;
         IplImage? pendingFrame;
-        System.Collections.Generic.IReadOnlyList<string>? supportedFormats;
         int texture;
         int textureWidth;
         int textureHeight;
@@ -194,9 +194,9 @@ namespace BFC.Bonsai.ArduCam
         {
             var device = node?.Device;
             ImGui.Text(device != null ? $"Camera {device.Info.Serial}" : "Camera not open");
-            if (textureWidth > 0) ImGui.Text($"{textureWidth} x {textureHeight}");
             DrawPixelFormat();
             DrawResolution();
+            DrawStreamStatus();
             if (ImGui.Button("Reset all")) model.ResetAll();
             ImGui.Separator();
 
@@ -232,18 +232,21 @@ namespace BFC.Bonsai.ArduCam
         void DrawPixelFormat()
         {
             var capture = node;
-            if (capture == null) return;
-            if (supportedFormats == null && capture.Device != null)
-                supportedFormats = PixelFormatConverter.Supported(capture.Device.Info.Serial);
-            if (supportedFormats == null) return;
+            var device = capture?.Device;
+            if (capture == null || device == null) return;
+            var formats = device.Modes.Select(m => m.PixelFormat).Distinct().ToList();
+            if (formats.Count == 0) return;
 
-            var current = capture.PixelFormat ?? "(camera default)";
             ImGui.SetNextItemWidth(PanelWidth - 120f);
-            if (ImGui.BeginCombo("Pixel format", current))
+            if (ImGui.BeginCombo("Pixel format", capture.PixelFormat ?? "(camera default)"))
             {
-                foreach (var format in supportedFormats)
+                foreach (var format in formats)
                     if (ImGui.Selectable(format, format == capture.PixelFormat))
-                        {
+                    {
+                        // Drop a resolution the new format does not offer, so the camera is never asked for an invalid mode.
+                        if (StreamModes.CheckSize(device.Modes, capture.Settings.Get<int?>(SettingNames.Width),
+                                capture.Settings.Get<int?>(SettingNames.Height), format) != null)
+                            capture.Resolution = null;
                         capture.Settings.Set(SettingNames.PixelFormat, format, ChangeOrigin.Ui);
                         gridRefreshRequested = true;
                     }
@@ -254,20 +257,60 @@ namespace BFC.Bonsai.ArduCam
         void DrawResolution()
         {
             var capture = node;
-            if (capture?.Device == null) return;
+            var device = capture?.Device;
+            if (capture == null || device == null || device.Modes.Count == 0) return;
 
-            var current = capture.Resolution ?? "(camera default)";
             ImGui.SetNextItemWidth(PanelWidth - 120f);
-            if (ImGui.BeginCombo("Resolution", current))
+            if (ImGui.BeginCombo("Resolution", capture.Resolution ?? "(camera default)"))
             {
-                // Re-read on open: the valid sizes depend on the selected pixel format.
-                foreach (var size in ResolutionConverter.Supported(capture.Device.Info.Serial, capture.PixelFormat))
-                    if (ImGui.Selectable(size, size == capture.Resolution))
+                foreach (var mode in ResolutionConverter.SupportedModes(device.Modes, capture.PixelFormat))
+                {
+                    var size = ResolutionConverter.Format(mode.Width, mode.Height);
+                    if (ImGui.Selectable(ResolutionConverter.Label(mode), size == capture.Resolution))
                     {
                         capture.Resolution = size;
                         gridRefreshRequested = true;
                     }
+                }
                 ImGui.EndCombo();
+            }
+        }
+
+        void DrawStreamStatus()
+        {
+            var capture = node;
+            var device = capture?.Device;
+            if (capture == null || device == null) return;
+
+            var width = capture.Settings.Get<int?>(SettingNames.Width);
+            var height = capture.Settings.Get<int?>(SettingNames.Height);
+            var format = capture.PixelFormat;
+            var requestedRate = capture.FrameRate;
+            var measured = device.MeasuredFrameRate;
+            var mode = StreamModes.Find(device.Modes, width, height, format);
+
+            var requested = (capture.Resolution ?? "default size") + " " + (format ?? "default format") +
+                            (requestedRate.HasValue ? $" @ {requestedRate} fps" : "");
+            var delivered = textureWidth > 0 ? $"{textureWidth}x{textureHeight} @ {measured:0.0} fps" : "no frames yet";
+
+            var warnings = new System.Collections.Generic.List<string>();
+            if (textureWidth > 0 && width.HasValue && height.HasValue && (textureWidth != width || textureHeight != height))
+                warnings.Add("the camera is not delivering the requested size");
+            if (requestedRate.HasValue && mode != null && mode.MaxFrameRate > 0 && requestedRate > mode.MaxFrameRate + 0.5)
+                warnings.Add($"this mode is limited to {mode.MaxFrameRate:0.#} fps");
+            if (requestedRate.HasValue && measured > 0 && measured < requestedRate * 0.8)
+                warnings.Add("frames arrive slower than requested");
+
+            ImGui.TextWrapped("Requested: " + requested);
+            if (warnings.Count == 0)
+            {
+                ImGui.TextWrapped("Delivered: " + delivered);
+            }
+            else
+            {
+                var red = new Vector4(1f, 0.35f, 0.35f, 1f);
+                ImGui.TextColored(red, "Delivered: " + delivered);
+                foreach (var warning in warnings) ImGui.TextColored(red, "! " + warning);
             }
         }
 

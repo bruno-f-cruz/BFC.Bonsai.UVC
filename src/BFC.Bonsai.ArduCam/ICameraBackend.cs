@@ -44,6 +44,9 @@ namespace BFC.Bonsai.ArduCam
         /// <summary>Gets the ranges of the controls the camera supports, keyed by manual setting name (e.g. Focus).</summary>
         IReadOnlyDictionary<string, ControlRange> Ranges { get; }
 
+        /// <summary>Gets the stream modes the camera reports; empty when unknown (nothing is then validated).</summary>
+        IReadOnlyList<VideoFormat> Modes { get; }
+
         /// <summary>Blocks until the next frame is available; returns null if no frame could be read.</summary>
         IplImage? QueryFrame();
 

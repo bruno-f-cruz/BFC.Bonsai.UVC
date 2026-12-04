@@ -20,6 +20,8 @@ namespace BFC.Bonsai.ArduCam.Tests
             [SettingNames.Brightness] = new ControlRange(-64, 64, 1, 0, false),
         };
 
+        public IReadOnlyList<VideoFormat> Modes { get; set; } = new VideoFormat[0];
+
         public IplImage? QueryFrame()
         {
             if (FailWith != null) throw FailWith;
