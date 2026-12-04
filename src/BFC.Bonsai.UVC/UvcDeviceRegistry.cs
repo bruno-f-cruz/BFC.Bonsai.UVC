@@ -37,7 +37,6 @@ namespace BFC.Bonsai.UVC
             public Entry(string key, UvcDevice device) { Key = key; Device = device; }
             public string Key { get; }
             public UvcDevice Device { get; }
-            public int Count;
         }
 
         readonly object gate = new object();
