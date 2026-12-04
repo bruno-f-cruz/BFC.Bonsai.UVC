@@ -99,4 +99,59 @@ namespace BFC.Bonsai.ArduCam
             return StreamModes.Format(format, width, height, fps);
         }
     }
+
+    /// <summary>
+    /// Validates a camera control value against the range the camera reports, so out-of-range values are rejected in
+    /// the property grid with the valid range instead of being silently ignored by the camera.
+    /// </summary>
+    public class ControlValueConverter : NullableConverter
+    {
+        static readonly object Gate = new object();
+        static readonly Dictionary<string, (DateTime Read, IReadOnlyDictionary<string, ControlRange> Ranges)> Cache =
+            new Dictionary<string, (DateTime, IReadOnlyDictionary<string, ControlRange>)>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Initializes a new instance of the <see cref="ControlValueConverter"/> class.</summary>
+        public ControlValueConverter() : base(typeof(int?))
+        {
+        }
+
+        /// <summary>Returns the range of a control for the node's camera, or null when unknown.</summary>
+        internal static ControlRange? RangeFor(ArducamCapture node, string control)
+        {
+            var running = node.Device?.GetRange(control);
+            if (running != null) return running;
+            if (string.IsNullOrEmpty(node.SerialNumber)) return null;
+
+            lock (Gate)
+            {
+                if (!Cache.TryGetValue(node.SerialNumber!, out var entry) || DateTime.UtcNow - entry.Read > TimeSpan.FromSeconds(30))
+                {
+                    try
+                    {
+                        entry = (DateTime.UtcNow, DirectShowCameraBackend.ReadRanges(ArducamDeviceLocator.Find(node.SerialNumber!).DevicePath));
+                    }
+                    catch (Exception)
+                    {
+                        return null; // camera not connected: nothing to validate against
+                    }
+                    Cache[node.SerialNumber!] = entry;
+                }
+                return entry.Ranges.TryGetValue(control, out var range) ? range : null;
+            }
+        }
+
+        /// <inheritdoc/>
+        public override object? ConvertFrom(ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value)
+        {
+            var result = base.ConvertFrom(context, culture, value);
+            if (result is int number && context?.Instance is ArducamCapture node && context.PropertyDescriptor != null)
+            {
+                var range = RangeFor(node, context.PropertyDescriptor.Name);
+                if (range != null && (number < range.Min || number > range.Max))
+                    throw new ArgumentOutOfRangeException(context.PropertyDescriptor.Name, number,
+                        $"{context.PropertyDescriptor.Name} must be between {range.Min} and {range.Max} (camera default {range.Default}).");
+            }
+            return result;
+        }
+    }
 }

@@ -192,7 +192,14 @@ namespace BFC.Bonsai.ArduCam
             try
             {
                 if (auto == true) backend.SetControl(control, range.Default, true);
-                else if (value.HasValue) backend.SetControl(control, value.Value, false);
+                else if (value.HasValue)
+                {
+                    // Out-of-range values are rejected by the camera, so clamp them to what it reports.
+                    var clamped = Math.Max(range.Min, Math.Min(range.Max, value.Value));
+                    if (clamped != value.Value)
+                        Trace.TraceWarning($"Arducam '{Info.Serial}': {control}={value.Value} is outside {range.Min}..{range.Max}; using {clamped}.");
+                    backend.SetControl(control, clamped, false);
+                }
                 else if (auto == false) backend.SetControl(control, range.Default, false);
             }
             catch (Exception ex)

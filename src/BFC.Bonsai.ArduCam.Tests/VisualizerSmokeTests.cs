@@ -76,6 +76,47 @@ namespace BFC.Bonsai.ArduCam.Tests
         }
 
         [TestMethod]
+        public void Visualizer_ShowsColorsAsCaptured()
+        {
+            RunOnStaThread(() =>
+            {
+                var node = new ArducamCapture
+                {
+                    SerialNumber = "SN0001",
+                    Registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()),
+                };
+                using (node.Generate().Subscribe(f => f.Dispose()))
+                using (var form = new Form { Width = 1000, Height = 600 })
+                {
+                    var host = new HostService(form);
+                    var visualizer = new ArducamCaptureVisualizer();
+                    visualizer.Initialize(node, null, host);
+                    form.Show();
+                    if (!host.Control!.HasValidContext) Assert.Inconclusive("No OpenGL context.");
+
+                    // Pure blue in OpenCV's BGR order, with an odd width to exercise row padding.
+                    using (var frame = new IplImage(new Size(63, 48), IplDepth.U8, 3))
+                    {
+                        frame.Set(new Scalar(255, 0, 0));
+                        for (var i = 0; i < 5; i++) { visualizer.Show(frame); Pump(host.Control, 1); }
+                    }
+
+                    // The video occupies the left of the window; sample its centre.
+                    host.Control.MakeCurrent();
+                    var pixel = new byte[4];
+                    var x = (host.Control.Width - 360) / 2;
+                    var y = host.Control.Height / 2;
+                    host.Control.Refresh();
+                    OpenTK.Graphics.OpenGL4.GL.ReadBuffer(OpenTK.Graphics.OpenGL4.ReadBufferMode.Front);
+                    OpenTK.Graphics.OpenGL4.GL.ReadPixels(x, y, 1, 1, OpenTK.Graphics.OpenGL4.PixelFormat.Rgba, OpenTK.Graphics.OpenGL4.PixelType.UnsignedByte, pixel);
+                    Console.WriteLine($"rgba=({pixel[0]},{pixel[1]},{pixel[2]})");
+                    Assert.IsTrue(pixel[2] > 200 && pixel[0] < 50 && pixel[1] < 50, $"expected blue, got rgb=({pixel[0]},{pixel[1]},{pixel[2]})");
+                    visualizer.Unload();
+                }
+            });
+        }
+
+        [TestMethod]
         public void Visualizer_RendersFrames_PanelEditsReachNodeAndRefreshThePropertyGrid()
         {
             RunOnStaThread(() =>

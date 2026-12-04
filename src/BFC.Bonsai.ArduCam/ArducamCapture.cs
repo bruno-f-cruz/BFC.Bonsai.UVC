@@ -71,6 +71,7 @@ namespace BFC.Bonsai.ArduCam
         /// <summary>Gets or sets the manual focus value.</summary>
         [Category("Focus")]
         [Description("The manual focus value (typically 1 to 1023). Setting it selects manual focus unless AutoFocus is on.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Focus { get => Get<int?>(SettingNames.Focus); set => Set(SettingNames.Focus, value); }
 
         /// <summary>Gets or sets a value indicating whether exposure is automatic.</summary>
@@ -81,11 +82,13 @@ namespace BFC.Bonsai.ArduCam
         /// <summary>Gets or sets the manual exposure value in log2 seconds.</summary>
         [Category("Exposure")]
         [Description("The manual exposure value in log2 seconds (e.g. -6 is 1/64 s). Setting it selects manual exposure unless AutoExposure is on.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Exposure { get => Get<int?>(SettingNames.Exposure); set => Set(SettingNames.Exposure, value); }
 
         /// <summary>Gets or sets the sensor gain.</summary>
         [Category("Exposure")]
         [Description("The sensor gain.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Gain { get => Get<int?>(SettingNames.Gain); set => Set(SettingNames.Gain, value); }
 
         /// <summary>Gets or sets a value indicating whether white balance is automatic.</summary>
@@ -96,41 +99,49 @@ namespace BFC.Bonsai.ArduCam
         /// <summary>Gets or sets the manual white balance temperature in Kelvin.</summary>
         [Category("Color")]
         [Description("The manual white balance temperature in Kelvin. Setting it selects manual white balance unless AutoWhiteBalance is on.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? WhiteBalance { get => Get<int?>(SettingNames.WhiteBalance); set => Set(SettingNames.WhiteBalance, value); }
 
         /// <summary>Gets or sets the brightness.</summary>
         [Category("Image")]
         [Description("The image brightness.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Brightness { get => Get<int?>(SettingNames.Brightness); set => Set(SettingNames.Brightness, value); }
 
         /// <summary>Gets or sets the contrast.</summary>
         [Category("Image")]
         [Description("The image contrast.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Contrast { get => Get<int?>(SettingNames.Contrast); set => Set(SettingNames.Contrast, value); }
 
         /// <summary>Gets or sets the hue.</summary>
         [Category("Image")]
         [Description("The image hue.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Hue { get => Get<int?>(SettingNames.Hue); set => Set(SettingNames.Hue, value); }
 
         /// <summary>Gets or sets the saturation.</summary>
         [Category("Image")]
         [Description("The color saturation.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Saturation { get => Get<int?>(SettingNames.Saturation); set => Set(SettingNames.Saturation, value); }
 
         /// <summary>Gets or sets the sharpness.</summary>
         [Category("Image")]
         [Description("The image sharpness.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Sharpness { get => Get<int?>(SettingNames.Sharpness); set => Set(SettingNames.Sharpness, value); }
 
         /// <summary>Gets or sets the gamma.</summary>
         [Category("Image")]
         [Description("The gamma correction.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? Gamma { get => Get<int?>(SettingNames.Gamma); set => Set(SettingNames.Gamma, value); }
 
         /// <summary>Gets or sets the backlight compensation.</summary>
         [Category("Image")]
         [Description("The backlight compensation level.")]
+        [TypeConverter(typeof(ControlValueConverter))]
         public int? BacklightCompensation { get => Get<int?>(SettingNames.BacklightCompensation); set => Set(SettingNames.BacklightCompensation, value); }
 
         // XmlSerializer writes xsi:nil for unset nullable values; these keep workflow files free of them.

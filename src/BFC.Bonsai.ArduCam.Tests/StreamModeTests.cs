@@ -133,11 +133,45 @@ namespace BFC.Bonsai.ArduCam.Tests
             StringAssert.Contains(error.Message, "not offered");
         }
 
+        [TestMethod]
+        public void ControlConverter_RejectsValuesOutsideTheCameraRange_OnRealCamera()
+        {
+            var cameras = ArducamDeviceLocator.List();
+            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
+            var node = new ArducamCapture { SerialNumber = cameras[0].Serial };
+            var gamma = System.ComponentModel.TypeDescriptor.GetProperties(node)["Gamma"]!;
+            var context = new GridContext { Instance = node, PropertyDescriptor = gamma };
+
+            var error = Assert.ThrowsException<ArgumentOutOfRangeException>(() => gamma.Converter.ConvertFrom(context, null, "0"));
+            StringAssert.Contains(error.Message, "Gamma must be between 72 and 500");
+            Assert.AreEqual(100, gamma.Converter.ConvertFrom(context, null, "100"));
+            Assert.IsNull(gamma.Converter.ConvertFrom(context, null, ""), "empty clears the value");
+        }
+
+        [TestMethod]
+        public void ControlConverter_WithoutCamera_AcceptsAnyNumber()
+        {
+            var node = new ArducamCapture { SerialNumber = "NO-SUCH-CAMERA" };
+            var gamma = System.ComponentModel.TypeDescriptor.GetProperties(node)["Gamma"]!;
+            Assert.AreEqual(0, gamma.Converter.ConvertFrom(new GridContext { Instance = node, PropertyDescriptor = gamma }, null, "0"));
+        }
+
+        [TestMethod]
+        public void Device_ClampsOutOfRangeControlValues()
+        {
+            var factory = new FakeFactory();
+            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var settings = new ArducamSettings();
+            settings.Set(SettingNames.Brightness, 500, ChangeOrigin.Node);
+            using (var lease = registry.Acquire("SN0001", settings))
+                Wait.Until(() => factory.Opened.Count > 0 && factory.Opened[0].Calls.Contains("set:Brightness=64:manual"), "clamped brightness");
+        }
+
         sealed class GridContext : System.ComponentModel.ITypeDescriptorContext
         {
             public object? Instance { get; set; }
             public System.ComponentModel.IContainer? Container => null;
-            public System.ComponentModel.PropertyDescriptor? PropertyDescriptor => null;
+            public System.ComponentModel.PropertyDescriptor? PropertyDescriptor { get; set; }
             public void OnComponentChanged() { }
             public bool OnComponentChanging() => true;
             public object? GetService(Type serviceType) => null;

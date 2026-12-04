@@ -63,9 +63,10 @@ namespace BFC.Bonsai.ArduCam
         static extern int MkParseDisplayName(IBindCtx ctx, string name, out int eaten, out IMoniker moniker);
 
         readonly int cameraIndex;
-        readonly object? filter;
-        readonly IAMVideoProcAmp? procAmp;
-        readonly IAMCameraControl? cameraControl;
+        readonly string devicePath;
+        object? filter;
+        IAMVideoProcAmp? procAmp;
+        IAMCameraControl? cameraControl;
         Capture? capture;
 
         public DirectShowCameraBackend(ArducamDeviceInfo device)
@@ -75,9 +76,8 @@ namespace BFC.Bonsai.ArduCam
             if (capture == null)
                 throw new InvalidOperationException($"Could not open camera '{device.Serial}' (DirectShow index {cameraIndex}).");
 
-            filter = BindFilter(device.DevicePath);
-            procAmp = filter as IAMVideoProcAmp;
-            cameraControl = filter as IAMCameraControl;
+            devicePath = device.DevicePath;
+            BindControls();
             Ranges = ReadRanges();
             try { Modes = DirectShowFormats.Query(device.DevicePath); }
             catch (Exception) { Modes = new VideoFormat[0]; }
@@ -101,21 +101,54 @@ namespace BFC.Bonsai.ArduCam
 
         public void ConfigureStream(int? width, int? height, int? frameRate, string? pixelFormat)
         {
-            capture?.Dispose();
-            capture = Capture.CreateCameraCapture(cameraIndex);
-            if (capture == null) throw new InvalidOperationException("Could not reopen the camera.");
+            // Set the mode on the open capture: OpenCV restarts the DirectShow graph itself. Disposing and reopening
+            // the capture instead leaves the new one delivering no frames.
+            var current = capture ?? throw new InvalidOperationException("The camera is not open.");
 
+            // A second open handle on the device blocks OpenCV from restarting the stream in the new mode,
+            // so release the control handle while the mode changes.
+            ReleaseControls();
+            try
+            {
+                Apply(current, width, height, frameRate, pixelFormat);
+            }
+            finally
+            {
+                BindControls();
+            }
+        }
+
+        static void Apply(Capture current, int? width, int? height, int? frameRate, string? pixelFormat)
+        {
             if (pixelFormat != null && pixelFormat.Length == 4)
             {
                 var fourCC = pixelFormat[0] | (pixelFormat[1] << 8) | (pixelFormat[2] << 16) | (pixelFormat[3] << 24);
-                capture.SetProperty(CaptureProperty.FourCC, fourCC);
+                current.SetProperty(CaptureProperty.FourCC, fourCC);
             }
-            if (width.HasValue) capture.SetProperty(CaptureProperty.FrameWidth, width.Value);
-            if (height.HasValue) capture.SetProperty(CaptureProperty.FrameHeight, height.Value);
-            if (frameRate.HasValue) capture.SetProperty(CaptureProperty.Fps, frameRate.Value);
+            if (width.HasValue) current.SetProperty(CaptureProperty.FrameWidth, width.Value);
+            if (height.HasValue) current.SetProperty(CaptureProperty.FrameHeight, height.Value);
+
+            // Not setting the frame rate on purpose: every mode offered runs at its maximum rate by default, and
+            // setting it makes OpenCV restart the stream a second time (about 1.5 s on the Arducam).
         }
 
-        IReadOnlyDictionary<string, ControlRange> ReadRanges()
+        IReadOnlyDictionary<string, ControlRange> ReadRanges() => ReadRanges(procAmp, cameraControl);
+
+        /// <summary>Reads the control ranges of a device without streaming from it.</summary>
+        internal static IReadOnlyDictionary<string, ControlRange> ReadRanges(string devicePath)
+        {
+            var handle = BindFilter(devicePath);
+            try
+            {
+                return ReadRanges(handle as IAMVideoProcAmp, handle as IAMCameraControl);
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(handle);
+            }
+        }
+
+        static IReadOnlyDictionary<string, ControlRange> ReadRanges(IAMVideoProcAmp? procAmp, IAMCameraControl? cameraControl)
         {
             var result = new Dictionary<string, ControlRange>();
             foreach (var pair in Properties)
@@ -146,11 +179,26 @@ namespace BFC.Bonsai.ArduCam
             return filter;
         }
 
+        void BindControls()
+        {
+            filter = BindFilter(devicePath);
+            procAmp = filter as IAMVideoProcAmp;
+            cameraControl = filter as IAMCameraControl;
+        }
+
+        void ReleaseControls()
+        {
+            procAmp = null;
+            cameraControl = null;
+            if (filter != null) Marshal.ReleaseComObject(filter);
+            filter = null;
+        }
+
         public void Dispose()
         {
             capture?.Dispose();
             capture = null;
-            if (filter != null) Marshal.ReleaseComObject(filter);
+            ReleaseControls();
         }
     }
 }
