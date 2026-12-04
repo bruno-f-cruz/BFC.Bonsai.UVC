@@ -51,13 +51,11 @@ namespace BFC.Bonsai.ArduCam
 
         readonly ArducamSettings settings;
         readonly Func<string, ControlRange?> getRange;
-        readonly IReadOnlyDictionary<string, object?> initial;
 
         public ControlsViewModel(ArducamSettings settings, Func<string, ControlRange?> getRange)
         {
             this.settings = settings;
             this.getRange = getRange;
-            initial = settings.Snapshot();
         }
 
         /// <summary>Raised after the user changed a value through the panel (always on the calling thread).</summary>
@@ -83,13 +81,15 @@ namespace BFC.Bonsai.ArduCam
         {
             var value = settings.Get<int?>(name);
             if (value.HasValue) return value.Value;
-            return Find(name)?.Range.Default ?? 0;
+            var range = Find(name)?.Range;
+            return range?.Current ?? range?.Default ?? 0;
         }
 
         public bool GetAuto(string name)
         {
-            var autoName = Find(name)?.AutoName;
-            return autoName != null && settings.Get<bool?>(autoName) == true;
+            var info = Find(name);
+            if (info?.AutoName == null) return false;
+            return settings.Get<bool?>(info.AutoName) ?? info.Range.CurrentAuto ?? false;
         }
 
         public bool IsManualEnabled(string name) => !GetAuto(name);
@@ -113,17 +113,17 @@ namespace BFC.Bonsai.ArduCam
             if (autoName != null) Write(autoName, auto);
         }
 
-        /// <summary>Restores one control (and its auto flag) to what it was when the panel opened.</summary>
+        /// <summary>Sets one control to the camera's default value, with automatic mode on where the control has one.</summary>
         public void Reset(string name)
         {
             var info = Find(name);
             if (info == null) return;
 
-            Write(name, initial[name]);
-            if (info.AutoName != null) Write(info.AutoName, initial[info.AutoName]);
+            if (info.AutoName != null) Write(info.AutoName, info.Range.SupportsAuto);
+            Write(name, info.Range.Default);
         }
 
-        /// <summary>Restores every control to what it was when the panel opened.</summary>
+        /// <summary>Sets every control to the camera's default.</summary>
         public void ResetAll()
         {
             foreach (var info in Controls) Reset(info.Name);

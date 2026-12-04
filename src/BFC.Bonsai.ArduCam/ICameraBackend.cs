@@ -10,8 +10,10 @@ namespace BFC.Bonsai.ArduCam
     public sealed class ControlRange
     {
         /// <summary>Initializes a new instance of the <see cref="ControlRange"/> class.</summary>
-        public ControlRange(int min, int max, int step, int defaultValue, bool supportsAuto)
+        public ControlRange(int min, int max, int step, int defaultValue, bool supportsAuto, int? current = null, bool? currentAuto = null)
         {
+            Current = current;
+            CurrentAuto = currentAuto;
             Min = min;
             Max = max;
             Step = step;
@@ -30,6 +32,12 @@ namespace BFC.Bonsai.ArduCam
 
         /// <summary>Gets the device default value.</summary>
         public int Default { get; }
+
+        /// <summary>Gets the value the camera had when it was opened, if it could be read.</summary>
+        public int? Current { get; }
+
+        /// <summary>Gets whether the control was in automatic mode when the camera was opened, if it could be read.</summary>
+        public bool? CurrentAuto { get; }
 
         /// <summary>Gets a value indicating whether the control has an automatic mode.</summary>
         public bool SupportsAuto { get; }

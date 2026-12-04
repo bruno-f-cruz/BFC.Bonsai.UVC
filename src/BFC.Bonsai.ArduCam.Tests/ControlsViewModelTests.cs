@@ -115,30 +115,49 @@ namespace BFC.Bonsai.ArduCam.Tests
         }
 
         [TestMethod]
-        public void Reset_RestoresValueCapturedWhenViewModelWasCreated()
+        public void Reset_WritesCameraDefault_AndTurnsAutoOn()
         {
             var settings = new ArducamSettings();
-            settings.Set(SettingNames.Brightness, 4, ChangeOrigin.Node);
             var vm = New(settings);
 
             vm.SetValue(SettingNames.Brightness, 30);
+            vm.SetAuto(SettingNames.Exposure, false);
+            vm.SetValue(SettingNames.Exposure, -10);
             vm.Reset(SettingNames.Brightness);
+            vm.Reset(SettingNames.Exposure);
 
-            Assert.AreEqual(4, settings.Get<int?>(SettingNames.Brightness));
+            Assert.AreEqual(0, settings.Get<int?>(SettingNames.Brightness));
+            Assert.AreEqual(-6, settings.Get<int?>(SettingNames.Exposure));
+            Assert.AreEqual(true, settings.Get<bool?>(SettingNames.AutoExposure));
         }
 
         [TestMethod]
-        public void ResetAll_RestoresUnsetControlsToUnset()
+        public void ResetAll_WritesEveryCameraDefault()
         {
             var settings = new ArducamSettings();
             var vm = New(settings);
 
             vm.SetValue(SettingNames.Brightness, 30);
-            vm.SetAuto(SettingNames.Focus, true);
+            vm.SetAuto(SettingNames.Focus, false);
             vm.ResetAll();
 
-            Assert.IsNull(settings.Get<int?>(SettingNames.Brightness));
-            Assert.IsNull(settings.Get<bool?>(SettingNames.AutoFocus));
+            Assert.AreEqual(0, settings.Get<int?>(SettingNames.Brightness));
+            Assert.AreEqual(1, settings.Get<int?>(SettingNames.Focus));
+            Assert.AreEqual(true, settings.Get<bool?>(SettingNames.AutoFocus));
+        }
+
+        [TestMethod]
+        public void UnsetControls_ShowTheCameraCurrentValueAndMode()
+        {
+            var ranges = new Dictionary<string, ControlRange>
+            {
+                [SettingNames.Brightness] = new ControlRange(-64, 64, 1, 0, false, current: 40),
+                [SettingNames.Exposure] = new ControlRange(-13, -1, 1, -6, true, current: -9, currentAuto: false),
+            };
+            var vm = new ControlsViewModel(new ArducamSettings(), n => ranges.TryGetValue(n, out var r) ? r : null);
+            Assert.AreEqual(40, vm.GetValue(SettingNames.Brightness));
+            Assert.AreEqual(-9, vm.GetValue(SettingNames.Exposure));
+            Assert.IsFalse(vm.GetAuto(SettingNames.Exposure));
         }
     }
 }

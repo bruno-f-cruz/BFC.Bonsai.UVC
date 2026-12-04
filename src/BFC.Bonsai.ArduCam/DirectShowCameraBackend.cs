@@ -165,7 +165,17 @@ namespace BFC.Bonsai.ArduCam
                     hr = procAmp.GetRange(pair.Value.Id, out min, out max, out step, out def, out flags);
                 }
 
-                if (hr == 0) result[pair.Key] = new ControlRange(min, max, step, def, (flags & FlagAuto) != 0);
+                if (hr != 0) continue;
+
+                // Read the value the camera holds now: UVC cameras keep control values across sessions.
+                int value, valueFlags;
+                var readHr = pair.Value.Camera
+                    ? cameraControl!.Get(pair.Value.Id, out value, out valueFlags)
+                    : procAmp!.Get(pair.Value.Id, out value, out valueFlags);
+                var supportsAuto = (flags & FlagAuto) != 0;
+                result[pair.Key] = readHr == 0
+                    ? new ControlRange(min, max, step, def, supportsAuto, value, supportsAuto ? (valueFlags & FlagAuto) != 0 : (bool?)null)
+                    : new ControlRange(min, max, step, def, supportsAuto);
             }
             return result;
         }
