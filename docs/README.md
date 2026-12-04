@@ -15,7 +15,7 @@ Add an **ArducamCapture** source and pick a camera from the `SerialNumber` drop-
 | Group | Properties |
 | --- | --- |
 | Device | `SerialNumber` |
-| Stream | `Resolution` (drop-down of the sizes the camera supports for the chosen format, e.g. `1920x1080`), `FrameRate`, `PixelFormat` (drop-down of the formats the camera supports). Changing these restarts the capture. |
+| Stream | `Mode`: one drop-down with every mode the camera offers (pixel format, resolution and frame rate), e.g. `MJPG 1920x1080 @ 30 fps`. Changing it restarts the capture. |
 | Focus | `AutoFocus`, `Focus` |
 | Exposure | `AutoExposure`, `Exposure` (log2 seconds), `Gain` |
 | Color | `AutoWhiteBalance`, `WhiteBalance` (Kelvin) |
@@ -25,7 +25,7 @@ Every control is optional: **leave it unset and the camera keeps its own value**
 
 `SerialNumber` is read when the workflow starts; changing it while running has no effect until the next start.
 
-The `Resolution` drop-down shows each mode's maximum frame rate, e.g. `1920x1080 (30 fps)`, and only lists sizes the camera offers for the selected `PixelFormat`. Typing an unsupported size or format in the property grid is rejected with the list of valid values. If the saved combination is not offered by the camera (e.g. after changing `PixelFormat`), the node stops with an error naming the valid sizes rather than silently streaming another mode. The visualizer shows the requested mode next to what is actually delivered (size and measured fps) and turns red when they differ or frames arrive slower than requested.
+`Mode` lists only what the camera reports, so the format, size and frame rate always go together. A typed mode the camera does not offer is rejected in the property grid with the list of valid ones, and a saved workflow whose mode the camera does not offer stops at start with the same message. The visualizer shows the requested mode next to what is actually delivered (size and measured fps) and turns red when they differ.
 
 An error is also raised at start if the serial is empty, no camera has that serial, or **more than one** camera shares it (burn a unique serial into each camera).
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace BFC.Bonsai.ArduCam
 {
@@ -9,6 +10,46 @@ namespace BFC.Bonsai.ArduCam
     /// </summary>
     static class StreamModes
     {
+        static readonly Regex Pattern = new Regex(
+            @"^\s*(?<format>\S{4})\s+(?<width>\d+)\s*x\s*(?<height>\d+)\s*(@\s*(?<fps>\d+(\.\d+)?)\s*(fps)?)?\s*$",
+            RegexOptions.IgnoreCase);
+
+        static string Size(int width, int height) => width + "x" + height;
+
+        /// <summary>Formats a mode as "MJPG 1920x1080 @ 30 fps"; null unless format, width and height are all set.</summary>
+        public static string? Format(string? pixelFormat, int? width, int? height, int? frameRate)
+        {
+            if (pixelFormat == null || !width.HasValue || !height.HasValue) return null;
+            var text = pixelFormat.ToUpperInvariant() + " " + Size(width.Value, height.Value);
+            return frameRate.HasValue ? text + " @ " + frameRate.Value + " fps" : text;
+        }
+
+        /// <summary>Formats a camera-reported mode for the drop-down.</summary>
+        public static string Label(VideoFormat mode) =>
+            Format(mode.PixelFormat, mode.Width, mode.Height, mode.MaxFrameRate > 0 ? (int?)(int)Math.Round(mode.MaxFrameRate) : null)!;
+
+        /// <summary>Parses "FORMAT WIDTHxHEIGHT [@ FPS fps]".</summary>
+        public static bool TryParse(string? text, out string pixelFormat, out int width, out int height, out int? frameRate)
+        {
+            pixelFormat = "";
+            width = height = 0;
+            frameRate = null;
+            var match = Pattern.Match(text ?? "");
+            if (!match.Success) return false;
+            pixelFormat = match.Groups["format"].Value.ToUpperInvariant();
+            width = int.Parse(match.Groups["width"].Value);
+            height = int.Parse(match.Groups["height"].Value);
+            if (match.Groups["fps"].Success) frameRate = (int)Math.Round(double.Parse(match.Groups["fps"].Value, System.Globalization.CultureInfo.InvariantCulture));
+            return width > 0 && height > 0;
+        }
+
+        /// <summary>Returns the drop-down entries: one per format and size at its highest frame rate, MJPG first, largest first.</summary>
+        public static IReadOnlyList<VideoFormat> Distinct(IReadOnlyList<VideoFormat> modes) =>
+            modes.GroupBy(m => (Format: m.PixelFormat.ToUpperInvariant(), m.Width, m.Height))
+                 .Select(g => g.OrderByDescending(m => m.MaxFrameRate).First())
+                 .OrderBy(m => m.PixelFormat)
+                 .ThenByDescending(m => (long)m.Width * m.Height)
+                 .ToList();
         /// <summary>
         /// Returns why the size / pixel format combination is not offered by the camera, or null when it is
         /// (or when nothing was requested or the camera reported no modes, so nothing can be checked).
@@ -27,9 +68,9 @@ namespace BFC.Bonsai.ArduCam
 
             var sizes = candidates.Select(m => (m.Width, m.Height)).Distinct()
                 .OrderByDescending(s => (long)s.Width * s.Height)
-                .Select(s => ResolutionConverter.Format(s.Width, s.Height));
+                .Select(s => Size(s.Width, s.Height));
             var with = pixelFormat == null ? "" : " with " + pixelFormat;
-            return $"Resolution {ResolutionConverter.Format(width.Value, height.Value)} is not supported{with}. Supported: {string.Join(", ", sizes)}.";
+            return $"Mode {(pixelFormat ?? "")} {Size(width.Value, height.Value)} is not offered by the camera. Supported{with}: {string.Join(", ", sizes)}.";
         }
 
         /// <summary>Returns the best matching mode, or null if none matches.</summary>

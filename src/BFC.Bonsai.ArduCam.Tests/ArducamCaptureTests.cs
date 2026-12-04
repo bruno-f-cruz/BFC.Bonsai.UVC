@@ -85,8 +85,9 @@ namespace BFC.Bonsai.ArduCam.Tests
             var node = new ArducamCapture();
             foreach (var name in ArducamSettings.Names)
             {
-                // Width and Height are exposed together as Resolution (see Resolution_MapsToWidthAndHeight_AndClears).
-                if (name == SettingNames.Width || name == SettingNames.Height) continue;
+                // The stream settings are exposed together as Mode (see Mode_SetsFormatSizeAndRate_RoundTrips_AndClears).
+                if (name == SettingNames.Width || name == SettingNames.Height ||
+                    name == SettingNames.FrameRate || name == SettingNames.PixelFormat) continue;
                 var property = typeof(ArducamCapture).GetProperty(name);
                 Assert.IsNotNull(property, "missing property " + name);
 

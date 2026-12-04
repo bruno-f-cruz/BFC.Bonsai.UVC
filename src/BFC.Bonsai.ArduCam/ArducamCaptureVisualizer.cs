@@ -194,8 +194,7 @@ namespace BFC.Bonsai.ArduCam
         {
             var device = node?.Device;
             ImGui.Text(device != null ? $"Camera {device.Info.Serial}" : "Camera not open");
-            DrawPixelFormat();
-            DrawResolution();
+            DrawMode();
             DrawStreamStatus();
             if (ImGui.Button("Reset all")) model.ResetAll();
             ImGui.Separator();
@@ -229,49 +228,21 @@ namespace BFC.Bonsai.ArduCam
             }
         }
 
-        void DrawPixelFormat()
-        {
-            var capture = node;
-            var device = capture?.Device;
-            if (capture == null || device == null) return;
-            var formats = device.Modes.Select(m => m.PixelFormat).Distinct().ToList();
-            if (formats.Count == 0) return;
-
-            ImGui.SetNextItemWidth(PanelWidth - 120f);
-            if (ImGui.BeginCombo("Pixel format", capture.PixelFormat ?? "(camera default)"))
-            {
-                foreach (var format in formats)
-                    if (ImGui.Selectable(format, format == capture.PixelFormat))
-                    {
-                        // Drop a resolution the new format does not offer, so the camera is never asked for an invalid mode.
-                        if (StreamModes.CheckSize(device.Modes, capture.Settings.Get<int?>(SettingNames.Width),
-                                capture.Settings.Get<int?>(SettingNames.Height), format) != null)
-                            capture.Resolution = null;
-                        capture.Settings.Set(SettingNames.PixelFormat, format, ChangeOrigin.Ui);
-                        gridRefreshRequested = true;
-                    }
-                ImGui.EndCombo();
-            }
-        }
-
-        void DrawResolution()
+        void DrawMode()
         {
             var capture = node;
             var device = capture?.Device;
             if (capture == null || device == null || device.Modes.Count == 0) return;
 
-            ImGui.SetNextItemWidth(PanelWidth - 120f);
-            if (ImGui.BeginCombo("Resolution", capture.Resolution ?? "(camera default)"))
+            ImGui.SetNextItemWidth(PanelWidth - 80f);
+            if (ImGui.BeginCombo("Mode", capture.Mode ?? "(camera default)"))
             {
-                foreach (var mode in ResolutionConverter.SupportedModes(device.Modes, capture.PixelFormat))
-                {
-                    var size = ResolutionConverter.Format(mode.Width, mode.Height);
-                    if (ImGui.Selectable(ResolutionConverter.Label(mode), size == capture.Resolution))
+                foreach (var label in StreamModes.Distinct(device.Modes).Select(StreamModes.Label))
+                    if (ImGui.Selectable(label, label == capture.Mode))
                     {
-                        capture.Resolution = size;
+                        capture.Mode = label;
                         gridRefreshRequested = true;
                     }
-                }
                 ImGui.EndCombo();
             }
         }
@@ -284,13 +255,12 @@ namespace BFC.Bonsai.ArduCam
 
             var width = capture.Settings.Get<int?>(SettingNames.Width);
             var height = capture.Settings.Get<int?>(SettingNames.Height);
-            var format = capture.PixelFormat;
-            var requestedRate = capture.FrameRate;
+            var format = capture.Settings.Get<string?>(SettingNames.PixelFormat);
+            var requestedRate = capture.Settings.Get<int?>(SettingNames.FrameRate);
             var measured = device.MeasuredFrameRate;
             var mode = StreamModes.Find(device.Modes, width, height, format);
 
-            var requested = (capture.Resolution ?? "default size") + " " + (format ?? "default format") +
-                            (requestedRate.HasValue ? $" @ {requestedRate} fps" : "");
+            var requested = capture.Mode ?? "camera default";
             var delivered = textureWidth > 0 ? $"{textureWidth}x{textureHeight} @ {measured:0.0} fps" : "no frames yet";
 
             var warnings = new System.Collections.Generic.List<string>();

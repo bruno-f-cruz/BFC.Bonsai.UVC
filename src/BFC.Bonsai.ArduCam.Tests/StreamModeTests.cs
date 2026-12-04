@@ -29,8 +29,8 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void CheckSize_RejectsSizeNotOfferedForTheFormat_ListingValidOnes()
         {
             var error = StreamModes.CheckSize(Modes, 3264, 2448, "YUY2");
-            StringAssert.Contains(error, "3264x2448 is not supported with YUY2");
-            StringAssert.Contains(error, "Supported: 1280x720, 640x480");
+            StringAssert.Contains(error, "YUY2 3264x2448 is not offered");
+            StringAssert.Contains(error, "1280x720, 640x480");
         }
 
         [TestMethod]
@@ -40,16 +40,49 @@ namespace BFC.Bonsai.ArduCam.Tests
         }
 
         [TestMethod]
-        public void Labels_ShowFrameRate_AndParseBack()
+        public void FourCC_ReadsStandardSubtypes_AndRejectsOthers()
         {
-            Assert.AreEqual("3264x2448 (15 fps)", ResolutionConverter.Label(Modes[0]));
-            Assert.IsTrue(ResolutionConverter.TryParse("3264x2448 (15 fps)", out var w, out var h));
-            Assert.AreEqual((3264, 2448), (w, h));
-            CollectionAssert.AreEqual(new[] { "1280x720 (10 fps)", "640x480 (30 fps)" },
-                ResolutionConverter.SupportedModes(Modes, "YUY2").Select(ResolutionConverter.Label).ToArray());
+            Assert.AreEqual("MJPG", DirectShowFormats.FourCC(new Guid("47504A4D-0000-0010-8000-00AA00389B71")));
+            Assert.AreEqual("YUY2", DirectShowFormats.FourCC(new Guid("32595559-0000-0010-8000-00AA00389B71")));
+            Assert.IsNull(DirectShowFormats.FourCC(new Guid("E436EB7D-524F-11CE-9F53-0020AF0BA770")));
+        }
 
-            var node = new ArducamCapture { Resolution = "1920x1080 (30 fps)" };
-            Assert.AreEqual("1920x1080", node.Resolution);
+        [TestMethod]
+        public void Labels_ListEveryModeOnce_MjpgFirst_LargestFirst()
+        {
+            CollectionAssert.AreEqual(
+                new[] { "MJPG 3264x2448 @ 15 fps", "MJPG 1920x1080 @ 30 fps", "YUY2 1280x720 @ 10 fps", "YUY2 640x480 @ 30 fps" },
+                StreamModes.Distinct(Modes.Concat(new[] { new VideoFormat("MJPG", 1920, 1080, 5) }).ToList()).Select(StreamModes.Label).ToArray());
+        }
+
+        [TestMethod]
+        public void Mode_SetsFormatSizeAndRate_RoundTrips_AndClears()
+        {
+            var node = new ArducamCapture { Mode = "mjpg 1920 x 1080 @ 30 fps" };
+            Assert.AreEqual("MJPG", node.Settings.Get<string?>(SettingNames.PixelFormat));
+            Assert.AreEqual(1920, node.Settings.Get<int?>(SettingNames.Width));
+            Assert.AreEqual(1080, node.Settings.Get<int?>(SettingNames.Height));
+            Assert.AreEqual(30, node.Settings.Get<int?>(SettingNames.FrameRate));
+            Assert.AreEqual("MJPG 1920x1080 @ 30 fps", node.Mode);
+            Assert.IsTrue(node.ShouldSerializeMode());
+
+            node.Mode = "YUY2 640x480";
+            Assert.AreEqual("YUY2 640x480", node.Mode);
+            Assert.IsNull(node.Settings.Get<int?>(SettingNames.FrameRate));
+
+            node.Mode = null;
+            Assert.IsNull(node.Mode);
+            Assert.IsNull(node.Settings.Get<string?>(SettingNames.PixelFormat));
+            Assert.IsFalse(node.ShouldSerializeMode());
+        }
+
+        [TestMethod]
+        public void ModeConverter_RejectsGarbage()
+        {
+            var converter = System.ComponentModel.TypeDescriptor.GetProperties(new ArducamCapture())["Mode"]!.Converter;
+            Assert.IsTrue(converter.GetStandardValuesSupported());
+            Assert.ThrowsException<FormatException>(() => converter.ConvertFrom(null, null, "1920x1080"));
+            Assert.AreEqual("MJPG 640x480 @ 30 fps", converter.ConvertFrom(null, null, " MJPG 640x480 @ 30 fps "));
         }
 
         [TestMethod]
@@ -68,7 +101,7 @@ namespace BFC.Bonsai.ArduCam.Tests
             {
                 Wait.Until(() => error != null, "the device error");
             }
-            StringAssert.Contains(error!.Message, "3264x2448 is not supported with YUY2");
+            StringAssert.Contains(error!.Message, "YUY2 3264x2448 is not offered");
         }
 
         [TestMethod]
@@ -83,24 +116,21 @@ namespace BFC.Bonsai.ArduCam.Tests
         }
 
         [TestMethod]
-        public void GridRejectsUnsupportedResolution_OnRealCamera()
+        public void ModeDropDown_OnRealCamera_ListsAllModes_AndRejectsUnofferedOnes()
         {
             var cameras = ArducamDeviceLocator.List();
             if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
-            var node = new ArducamCapture { SerialNumber = cameras[0].Serial, PixelFormat = "YUY2" };
-            var resolution = System.ComponentModel.TypeDescriptor.GetProperties(node)["Resolution"]!;
+            var node = new ArducamCapture { SerialNumber = cameras[0].Serial };
+            var converter = System.ComponentModel.TypeDescriptor.GetProperties(node)["Mode"]!.Converter;
             var context = new GridContext { Instance = node };
 
-            var error = Assert.ThrowsException<ArgumentException>(() => resolution.Converter.ConvertFrom(context, null, "3264x2448"));
-            StringAssert.Contains(error.Message, "not supported with YUY2");
-            Assert.AreEqual("640x480", resolution.Converter.ConvertFrom(context, null, "640x480 (30 fps)"));
-
-            node.Resolution = "1280x720";
-            var pixelFormat = System.ComponentModel.TypeDescriptor.GetProperties(node)["PixelFormat"]!;
-            Assert.AreEqual("MJPG", pixelFormat.Converter.ConvertFrom(context, null, "MJPG"));
-            var entries = resolution.Converter.GetStandardValues(context)!.Cast<string>().ToArray();
+            var entries = converter.GetStandardValues(context)!.Cast<string>().ToArray();
             Console.WriteLine(string.Join(" | ", entries));
-            Assert.IsTrue(entries.All(e => e.Contains("fps")), "entries carry their frame rate");
+            Assert.IsTrue(entries.Length > 1 && entries.All(e => e.EndsWith(" fps")));
+            foreach (var entry in entries) Assert.AreEqual(entry, converter.ConvertFrom(context, null, entry));
+
+            var error = Assert.ThrowsException<ArgumentException>(() => converter.ConvertFrom(context, null, "YUY2 3264x2448 @ 30 fps"));
+            StringAssert.Contains(error.Message, "not offered");
         }
 
         sealed class GridContext : System.ComponentModel.ITypeDescriptorContext

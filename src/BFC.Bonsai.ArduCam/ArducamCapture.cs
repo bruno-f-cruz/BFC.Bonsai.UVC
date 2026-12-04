@@ -38,43 +38,30 @@ namespace BFC.Bonsai.ArduCam
         [Description("The USB serial number burned into the camera to open. The drop-down lists connected Arducam cameras.")]
         public string? SerialNumber { get; set; }
 
-        /// <summary>Gets or sets the frame size as "WIDTHxHEIGHT", e.g. 1920x1080. Changing it restarts the capture.</summary>
-        [TypeConverter(typeof(ResolutionConverter))]
+        /// <summary>
+        /// Gets or sets the stream mode as "FORMAT WIDTHxHEIGHT @ FPS fps", e.g. "MJPG 1920x1080 @ 30 fps".
+        /// Changing it restarts the capture.
+        /// </summary>
+        [TypeConverter(typeof(ModeConverter))]
         [Category("Stream")]
-        [Description("The frame size as WIDTHxHEIGHT, e.g. 1920x1080. The drop-down lists the sizes the camera supports for the selected PixelFormat. Leave unset for the camera default. Changing it restarts the capture.")]
-        public string? Resolution
+        [Description("The stream mode: pixel format, resolution and frame rate, e.g. MJPG 1920x1080 @ 30 fps. The drop-down lists every mode the camera offers. Leave unset for the camera default. Changing it restarts the capture.")]
+        public string? Mode
         {
-            get
-            {
-                var width = Get<int?>(SettingNames.Width);
-                var height = Get<int?>(SettingNames.Height);
-                return width.HasValue && height.HasValue ? ResolutionConverter.Format(width.Value, height.Value) : null;
-            }
+            get => StreamModes.Format(
+                Get<string?>(SettingNames.PixelFormat),
+                Get<int?>(SettingNames.Width),
+                Get<int?>(SettingNames.Height),
+                Get<int?>(SettingNames.FrameRate));
             set
             {
-                if (ResolutionConverter.TryParse(value, out var width, out var height))
-                {
-                    Set(SettingNames.Width, width);
-                    Set(SettingNames.Height, height);
-                }
-                else
-                {
-                    Set(SettingNames.Width, (int?)null);
-                    Set(SettingNames.Height, (int?)null);
-                }
+                // Validated by ModeConverter in the property grid; an unparsable value clears the mode.
+                var parsed = StreamModes.TryParse(value, out var format, out var width, out var height, out var fps);
+                Set(SettingNames.PixelFormat, parsed ? format : null);
+                Set(SettingNames.Width, parsed ? width : (int?)null);
+                Set(SettingNames.Height, parsed ? height : (int?)null);
+                Set(SettingNames.FrameRate, parsed ? fps : null);
             }
         }
-
-        /// <summary>Gets or sets the frame rate in frames per second. Changing it restarts the capture.</summary>
-        [Category("Stream")]
-        [Description("The frame rate in frames per second. Leave unset for the camera default. Changing it restarts the capture.")]
-        public int? FrameRate { get => Get<int?>(SettingNames.FrameRate); set => Set(SettingNames.FrameRate, value); }
-
-        /// <summary>Gets or sets the pixel format FOURCC code, such as MJPG or YUY2. Changing it restarts the capture.</summary>
-        [TypeConverter(typeof(PixelFormatConverter))]
-        [Category("Stream")]
-        [Description("The pixel format (FOURCC), e.g. MJPG or YUY2. Leave unset for the camera default. Changing it restarts the capture.")]
-        public string? PixelFormat { get => Get<string?>(SettingNames.PixelFormat); set => Set(SettingNames.PixelFormat, value); }
 
         /// <summary>Gets or sets a value indicating whether the camera focuses continuously.</summary>
         [Category("Focus")]
@@ -147,11 +134,9 @@ namespace BFC.Bonsai.ArduCam
         public int? BacklightCompensation { get => Get<int?>(SettingNames.BacklightCompensation); set => Set(SettingNames.BacklightCompensation, value); }
 
         // XmlSerializer writes xsi:nil for unset nullable values; these keep workflow files free of them.
-        /// <summary>Determines whether Resolution is set and should be serialized.</summary>
-        public bool ShouldSerializeResolution() => Resolution != null;
+        /// <summary>Determines whether Mode is set and should be serialized.</summary>
+        public bool ShouldSerializeMode() => Mode != null;
 
-        /// <summary>Determines whether FrameRate is set and should be serialized.</summary>
-        public bool ShouldSerializeFrameRate() => FrameRate.HasValue;
 
         /// <summary>Determines whether AutoFocus is set and should be serialized.</summary>
         public bool ShouldSerializeAutoFocus() => AutoFocus.HasValue;
