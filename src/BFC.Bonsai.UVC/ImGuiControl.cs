@@ -13,7 +13,7 @@ using System.Windows.Forms;
 // the Bonsai.Ephys.Design package. Original source: https://github.com/bonsai-rx/ephys/blob/main/src/Bonsai.Ephys.Design/ImGuiControl.cs
 // License: MIT License
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
     /// An OpenGL control that hosts a Dear ImGui context and raises <see cref="Render"/> once per painted frame.

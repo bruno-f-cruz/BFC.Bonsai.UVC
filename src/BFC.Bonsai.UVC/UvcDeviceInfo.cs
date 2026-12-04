@@ -1,13 +1,13 @@
 using System.Collections.Generic;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// Describes a connected Arducam UVC camera that exposes a USB serial number.
+    /// Describes a connected UVC camera that exposes a USB serial number.
     /// </summary>
-    public sealed class ArducamDeviceInfo
+    public sealed class UvcDeviceInfo
     {
-        internal ArducamDeviceInfo(string serial, int directShowIndex, string devicePath, ushort vid, ushort pid)
+        internal UvcDeviceInfo(string serial, int directShowIndex, string devicePath, ushort vid, ushort pid)
         {
             Serial = serial;
             DirectShowIndex = directShowIndex;

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
     /// Identifies who changed a setting, so listeners can ignore their own changes and avoid feedback loops.
@@ -19,7 +19,7 @@ namespace BFC.Bonsai.ArduCam
     }
 
     /// <summary>
-    /// Names of all camera settings held by <see cref="ArducamSettings"/>.
+    /// Names of all camera settings held by <see cref="UvcSettings"/>.
     /// Control values are raw DirectShow units; <c>null</c> means "leave the camera value untouched".
     /// </summary>
     public static class SettingNames
@@ -63,7 +63,7 @@ namespace BFC.Bonsai.ArduCam
     }
 
     /// <summary>
-    /// Provides data for the <see cref="ArducamSettings.Changed"/> event.
+    /// Provides data for the <see cref="UvcSettings.Changed"/> event.
     /// </summary>
     public sealed class SettingChangedEventArgs : EventArgs
     {
@@ -88,7 +88,7 @@ namespace BFC.Bonsai.ArduCam
     /// A thread-safe store of camera settings shared by the node, the visualizer and the device.
     /// Events are raised outside the internal lock, so handlers may read or write settings freely.
     /// </summary>
-    public sealed class ArducamSettings
+    public sealed class UvcSettings
     {
         static readonly Dictionary<string, Type> ValueTypes = new Dictionary<string, Type>
         {
@@ -115,8 +115,8 @@ namespace BFC.Bonsai.ArduCam
         readonly object gate = new object();
         readonly Dictionary<string, object?> values = new Dictionary<string, object?>();
 
-        /// <summary>Initializes a new instance of the <see cref="ArducamSettings"/> class with every setting unset.</summary>
-        public ArducamSettings()
+        /// <summary>Initializes a new instance of the <see cref="UvcSettings"/> class with every setting unset.</summary>
+        public UvcSettings()
         {
             foreach (var name in ValueTypes.Keys)
                 values[name] = null;

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
     /// Checks requested stream settings against the modes a camera reports.

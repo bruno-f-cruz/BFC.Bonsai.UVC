@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
     /// The range of values a camera control accepts, as reported by the device.
@@ -71,6 +71,6 @@ namespace BFC.Bonsai.ArduCam
     public interface ICameraBackendFactory
     {
         /// <summary>Opens the camera described by <paramref name="device"/>.</summary>
-        ICameraBackend Open(ArducamDeviceInfo device);
+        ICameraBackend Open(UvcDeviceInfo device);
     }
 }

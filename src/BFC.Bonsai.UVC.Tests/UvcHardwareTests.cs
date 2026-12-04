@@ -3,15 +3,19 @@ using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     /// <summary>
-    /// Integration tests that need a real Arducam. They are inconclusive when none is connected.
+    /// Integration tests that need a real UVC camera with a serial. They are inconclusive when none is connected.
     /// </summary>
     [TestClass]
-    public class ArducamHardwareTests
+    public class UvcHardwareTests
     {
-        static double MeanAfter(ArducamDevice device, int settleMs)
+        /// <summary>The hardware tests target the Arducam (0C45:6366); other cameras on the PC are ignored.</summary>
+        internal static System.Collections.Generic.IReadOnlyList<UvcDeviceInfo> TestCameras() =>
+            UvcDeviceLocator.List(new DirectShowPnpEnumerator(), new[] { ((ushort)0x0C45, (ushort)0x6366) });
+
+        static double MeanAfter(UvcDevice device, int settleMs)
         {
             double sum = 0;
             var count = 0;
@@ -36,11 +40,11 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void RealCamera_StreamsAndBrightnessSettingChangesTheImage()
         {
-            var cameras = ArducamDeviceLocator.List();
-            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
+            var cameras = UvcHardwareTests.TestCameras();
+            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
 
-            var settings = new ArducamSettings();
-            using (var lease = ArducamDeviceRegistry.Default.Acquire(cameras[0].Serial, settings))
+            var settings = new UvcSettings();
+            using (var lease = UvcDeviceRegistry.Default.Acquire(cameras[0].Serial, settings))
             {
                 var device = lease.Device;
                 for (var i = 0; i < 200 && device.GetRange(SettingNames.Brightness) == null; i++) Thread.Sleep(20);

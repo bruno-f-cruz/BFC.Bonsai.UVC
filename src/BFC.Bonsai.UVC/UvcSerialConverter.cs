@@ -3,22 +3,22 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// Offers the serial numbers of the connected Arducam cameras as a drop-down in the property grid.
+    /// Offers the serial numbers of the connected USB cameras as a drop-down in the property grid.
     /// Any other text is still accepted so a workflow can name a camera that is not plugged in yet.
     /// </summary>
-    public class ArducamSerialConverter : StringConverter
+    public class UvcSerialConverter : StringConverter
     {
-        readonly Func<IReadOnlyList<ArducamDeviceInfo>> list;
+        readonly Func<IReadOnlyList<UvcDeviceInfo>> list;
 
-        /// <summary>Initializes a new instance of the <see cref="ArducamSerialConverter"/> class.</summary>
-        public ArducamSerialConverter() : this(ArducamDeviceLocator.List)
+        /// <summary>Initializes a new instance of the <see cref="UvcSerialConverter"/> class.</summary>
+        public UvcSerialConverter() : this(UvcDeviceLocator.List)
         {
         }
 
-        internal ArducamSerialConverter(Func<IReadOnlyList<ArducamDeviceInfo>> list)
+        internal UvcSerialConverter(Func<IReadOnlyList<UvcDeviceInfo>> list)
         {
             this.list = list;
         }
@@ -53,7 +53,7 @@ namespace BFC.Bonsai.ArduCam
             try
             {
                 if (!string.IsNullOrEmpty(serial))
-                    return DirectShowFormats.Query(ArducamDeviceLocator.Find(serial!).DevicePath);
+                    return DirectShowFormats.Query(UvcDeviceLocator.Find(serial!).DevicePath);
             }
             catch (Exception)
             {
@@ -81,7 +81,7 @@ namespace BFC.Bonsai.ArduCam
 
         /// <inheritdoc/>
         public override StandardValuesCollection GetStandardValues(ITypeDescriptorContext? context) =>
-            new StandardValuesCollection(Supported((context?.Instance as ArducamCapture)?.SerialNumber).ToList());
+            new StandardValuesCollection(Supported((context?.Instance as UvcCapture)?.SerialNumber).ToList());
 
         /// <inheritdoc/>
         public override object? ConvertFrom(ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value)
@@ -91,7 +91,7 @@ namespace BFC.Bonsai.ArduCam
             if (!StreamModes.TryParse(text, out var format, out var width, out var height, out var fps))
                 throw new FormatException($"'{text}' is not a mode. Use FORMAT WIDTHxHEIGHT @ FPS fps, e.g. MJPG 1920x1080 @ 30 fps.");
 
-            if (context?.Instance is ArducamCapture node)
+            if (context?.Instance is UvcCapture node)
             {
                 var error = StreamModes.CheckSize(CameraModes.Query(node.SerialNumber), width, height, format);
                 if (error != null) throw new ArgumentException(error);
@@ -116,7 +116,7 @@ namespace BFC.Bonsai.ArduCam
         }
 
         /// <summary>Returns the range of a control for the node's camera, or null when unknown.</summary>
-        internal static ControlRange? RangeFor(ArducamCapture node, string control)
+        internal static ControlRange? RangeFor(UvcCapture node, string control)
         {
             var running = node.Device?.GetRange(control);
             if (running != null) return running;
@@ -128,7 +128,7 @@ namespace BFC.Bonsai.ArduCam
                 {
                     try
                     {
-                        entry = (DateTime.UtcNow, DirectShowCameraBackend.ReadRanges(ArducamDeviceLocator.Find(node.SerialNumber!).DevicePath));
+                        entry = (DateTime.UtcNow, DirectShowCameraBackend.ReadRanges(UvcDeviceLocator.Find(node.SerialNumber!).DevicePath));
                     }
                     catch (Exception)
                     {
@@ -144,7 +144,7 @@ namespace BFC.Bonsai.ArduCam
         public override object? ConvertFrom(ITypeDescriptorContext? context, System.Globalization.CultureInfo? culture, object value)
         {
             var result = base.ConvertFrom(context, culture, value);
-            if (result is int number && context?.Instance is ArducamCapture node && context.PropertyDescriptor != null)
+            if (result is int number && context?.Instance is UvcCapture node && context.PropertyDescriptor != null)
             {
                 var range = RangeFor(node, context.PropertyDescriptor.Name);
                 if (range != null && (number < range.Min || number > range.Max))

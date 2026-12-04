@@ -1,16 +1,16 @@
-# BFC.Bonsai.ArduCam
+# BFC.Bonsai.UVC
 
-A [Bonsai](https://bonsai-rx.org) package to capture from [Arducam](https://www.arducam.com) USB (UVC) cameras, selected by the **serial number burned into the camera** instead of a fragile device index, with live controls for focus, exposure, gain and more.
+A [Bonsai](https://bonsai-rx.org) package to capture from USB (UVC) cameras, selected by the **serial number burned into the camera** instead of a fragile device index, with live controls for focus, exposure, gain and more.
 
-Windows only. Tested with the Arducam autofocus UVC modules (Sonix bridge, `VID_0C45&PID_6366`).
+Windows only. Works with any UVC camera that reports a USB serial number. Tested with the Arducam 8MP IMX179 autofocus module (Sonix bridge, `VID_0C45&PID_6366`). Cameras whose serial is not unique per unit (common on built-in laptop webcams) cannot be told apart; burn a unique serial where the vendor allows it.
 
 ## Why a serial number?
 
-Bonsai's stock `CameraCapture` picks a camera by index, which changes when cameras are replugged or the PC reboots. `ArducamCapture` finds the camera whose USB serial number matches `SerialNumber`, so a rig with several identical cameras always opens the right one.
+Bonsai's stock `CameraCapture` picks a camera by index, which changes when cameras are replugged or the PC reboots. `UvcCapture` finds the camera whose USB serial number matches `SerialNumber`, so a rig with several identical cameras always opens the right one.
 
 ## Usage
 
-Add an **ArducamCapture** source and pick a camera from the `SerialNumber` drop-down (it lists every connected Arducam that has a serial). It emits `IplImage` frames at the camera's frame rate.
+Add an **UvcCapture** source and pick a camera from the `SerialNumber` drop-down (it lists every connected USB camera that has a serial). It emits `IplImage` frames at the camera's frame rate.
 
 | Group | Properties |
 | --- | --- |
@@ -31,11 +31,11 @@ An error is also raised at start if the serial is empty, no camera has that seri
 
 ### Visualizer
 
-Double-click the node while the workflow runs to open the Dear ImGui visualizer: a live preview and a slider for every control the camera supports (ranges come from the camera). It is **two-way bound** to the node: moving a slider updates the node's property and the property grid, and changing a property in the workflow updates the slider. Use the per-control **Reset** buttons, or **Reset all**, to return to the values the node had when the visualizer opened.
+Double-click the node while the workflow runs to open the Dear ImGui visualizer: a live preview and a slider for every control the camera supports (ranges come from the camera). It is **two-way bound** to the node: moving a slider updates the node's property and the property grid, and changing a property in the workflow updates the slider. Use the per-control **Reset** buttons, or **Reset all**, to write the camera's default value (and turn auto back on where the camera supports it).
 
 > Values changed in the visualizer are stored in the node, so they are saved with the workflow when you save it. The Bonsai editor may not mark the workflow as modified for visualizer edits, so use *Save* explicitly.
 
-## Burning a serial number into the camera
+## Burning a serial number into an Arducam camera
 
 There is no command line tool: Arducam only provides a Windows GUI tool, so burn each camera by hand once.
 

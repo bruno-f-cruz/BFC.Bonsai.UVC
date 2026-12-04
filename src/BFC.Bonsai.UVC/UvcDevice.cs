@@ -7,13 +7,13 @@ using System.Reactive.Subjects;
 using System.Threading;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// An open Arducam camera. A dedicated capture thread owns the backend, emits frames and applies
+    /// An open UVC camera. A dedicated capture thread owns the backend, emits frames and applies
     /// setting changes made through <see cref="Settings"/> from any thread.
     /// </summary>
-    public sealed class ArducamDevice : IDisposable
+    public sealed class UvcDevice : IDisposable
     {
         static readonly string[] ControlNames =
         {
@@ -42,21 +42,21 @@ namespace BFC.Bonsai.ArduCam
         volatile IReadOnlyList<VideoFormat> modes = new VideoFormat[0];
         long frameRateBits;
 
-        internal ArducamDevice(ArducamDeviceInfo info, ArducamSettings settings, ICameraBackendFactory factory)
+        internal UvcDevice(UvcDeviceInfo info, UvcSettings settings, ICameraBackendFactory factory)
         {
             Info = info;
             Settings = settings;
             this.factory = factory;
             settings.Changed += OnSettingChanged;
-            thread = new Thread(Run) { IsBackground = true, Name = "Arducam " + info.Serial };
+            thread = new Thread(Run) { IsBackground = true, Name = "UVC " + info.Serial };
             thread.Start();
         }
 
         /// <summary>Gets the camera this device represents.</summary>
-        public ArducamDeviceInfo Info { get; }
+        public UvcDeviceInfo Info { get; }
 
         /// <summary>Gets the settings shared by the node and the visualizer.</summary>
-        public ArducamSettings Settings { get; }
+        public UvcSettings Settings { get; }
 
         /// <summary>Gets the stream of captured frames. Each frame is a copy owned by the subscriber.</summary>
         public IObservable<IplImage> Frames => frames;
@@ -197,7 +197,7 @@ namespace BFC.Bonsai.ArduCam
                     // Out-of-range values are rejected by the camera, so clamp them to what it reports.
                     var clamped = Math.Max(range.Min, Math.Min(range.Max, value.Value));
                     if (clamped != value.Value)
-                        Trace.TraceWarning($"Arducam '{Info.Serial}': {control}={value.Value} is outside {range.Min}..{range.Max}; using {clamped}.");
+                        Trace.TraceWarning($"Camera '{Info.Serial}': {control}={value.Value} is outside {range.Min}..{range.Max}; using {clamped}.");
                     backend.SetControl(control, clamped, false);
                 }
                 else if (auto == false) backend.SetControl(control, range.Default, false);
@@ -205,7 +205,7 @@ namespace BFC.Bonsai.ArduCam
             catch (Exception ex)
             {
                 // A single control failing must not stop the video stream.
-                Trace.TraceWarning($"Arducam '{Info.Serial}': failed to set {control}: {ex.Message}");
+                Trace.TraceWarning($"Camera '{Info.Serial}': failed to set {control}: {ex.Message}");
             }
         }
 

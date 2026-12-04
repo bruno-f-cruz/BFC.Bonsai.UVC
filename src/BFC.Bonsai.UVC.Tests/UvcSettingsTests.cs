@@ -4,15 +4,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
-    public class ArducamSettingsTests
+    public class UvcSettingsTests
     {
         [TestMethod]
         public void Set_RaisesOneChangedEventWithNameValueAndOrigin()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var events = new List<SettingChangedEventArgs>();
             settings.Changed += (s, e) => events.Add(e);
 
@@ -28,7 +28,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Set_SameValueRaisesNoEvent()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             settings.Set(SettingNames.Gain, 10, ChangeOrigin.Node);
             var count = 0;
             settings.Changed += (s, e) => count++;
@@ -41,7 +41,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Set_NullResetsToUnsetAndRaisesEvent()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             settings.Set(SettingNames.Gain, 10, ChangeOrigin.Node);
             var count = 0;
             settings.Changed += (s, e) => count++;
@@ -55,19 +55,19 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Set_UnknownNameThrows()
         {
-            Assert.ThrowsException<ArgumentException>(() => new ArducamSettings().Set("Nope", 1, ChangeOrigin.Node));
+            Assert.ThrowsException<ArgumentException>(() => new UvcSettings().Set("Nope", 1, ChangeOrigin.Node));
         }
 
         [TestMethod]
         public void Set_WrongTypeThrows()
         {
-            Assert.ThrowsException<ArgumentException>(() => new ArducamSettings().Set(SettingNames.Focus, "text", ChangeOrigin.Node));
+            Assert.ThrowsException<ArgumentException>(() => new UvcSettings().Set(SettingNames.Focus, "text", ChangeOrigin.Node));
         }
 
         [TestMethod]
         public void Snapshot_IsACopyUnaffectedByLaterSets()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             settings.Set(SettingNames.Brightness, 5, ChangeOrigin.Node);
             var snapshot = settings.Snapshot();
 
@@ -79,7 +79,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void ConcurrentSets_EndConsistentWithoutExceptions()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var names = new[] { SettingNames.Focus, SettingNames.Exposure, SettingNames.Gain, SettingNames.Brightness };
             var tasks = new List<Task>();
             for (var t = 0; t < 8; t++)
@@ -101,7 +101,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void HandlerMayCallSetReentrantlyWithoutDeadlock()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             settings.Changed += (s, e) =>
             {
                 if (e.Name == SettingNames.Focus)
@@ -117,7 +117,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void HandlerOnOtherThreadCanReadSettingsWhileAnotherThreadSets()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             using (var entered = new ManualResetEventSlim())
             using (var release = new ManualResetEventSlim())
             {

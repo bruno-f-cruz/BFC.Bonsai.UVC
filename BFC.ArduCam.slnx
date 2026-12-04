@@ -1,6 +1,6 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src/BFC.Bonsai.ArduCam.Tests/BFC.Bonsai.ArduCam.Tests.csproj" />
-    <Project Path="src/BFC.Bonsai.ArduCam/BFC.Bonsai.ArduCam.csproj" />
+    <Project Path="src/BFC.Bonsai.UVC.Tests/BFC.Bonsai.UVC.Tests.csproj" />
+    <Project Path="src/BFC.Bonsai.UVC/BFC.Bonsai.UVC.csproj" />
   </Folder>
 </Solution>

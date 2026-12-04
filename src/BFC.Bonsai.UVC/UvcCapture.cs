@@ -6,36 +6,36 @@ using System.Xml.Serialization;
 using Bonsai;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// Produces a sequence of images from an Arducam UVC camera selected by the serial number burned into it.
+    /// Produces a sequence of images from a USB (UVC) camera selected by the serial number burned into it.
     /// </summary>
     /// <remarks>
     /// Every control is nullable: when left unset the camera keeps its own value. Control values can be
     /// changed while the workflow is running, from properties or from the visualizer, and both stay in sync.
     /// </remarks>
-    [Description("Produces a sequence of images from an Arducam USB camera selected by its serial number.")]
-    public class ArducamCapture : Source<IplImage>
+    [Description("Produces a sequence of images from a USB (UVC) camera selected by its serial number.")]
+    public class UvcCapture : Source<IplImage>
     {
-        volatile ArducamDevice? device;
+        volatile UvcDevice? device;
 
         /// <summary>Gets the settings shared with the visualizer. Not serialized.</summary>
         [Browsable(false)]
         [XmlIgnore]
-        public ArducamSettings Settings { get; } = new ArducamSettings();
+        public UvcSettings Settings { get; } = new UvcSettings();
 
         /// <summary>Gets the open camera while the workflow is running, otherwise null. Not serialized.</summary>
         [Browsable(false)]
         [XmlIgnore]
-        public ArducamDevice? Device => device;
+        public UvcDevice? Device => device;
 
-        internal ArducamDeviceRegistry Registry { get; set; } = ArducamDeviceRegistry.Default;
+        internal UvcDeviceRegistry Registry { get; set; } = UvcDeviceRegistry.Default;
 
         /// <summary>Gets or sets the USB serial number burned into the camera to open.</summary>
-        [TypeConverter(typeof(ArducamSerialConverter))]
+        [TypeConverter(typeof(UvcSerialConverter))]
         [Category("Device")]
-        [Description("The USB serial number burned into the camera to open. The drop-down lists connected Arducam cameras.")]
+        [Description("The USB serial number burned into the camera to open. The drop-down lists connected USB cameras.")]
         public string? SerialNumber { get; set; }
 
         /// <summary>
@@ -202,7 +202,7 @@ namespace BFC.Bonsai.ArduCam
         {
             return Observable.Create<IplImage>(observer =>
             {
-                ArducamDeviceLease lease;
+                UvcDeviceLease lease;
                 try
                 {
                     lease = Registry.Acquire(SerialNumber!, Settings);

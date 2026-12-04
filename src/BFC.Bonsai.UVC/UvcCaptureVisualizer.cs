@@ -5,7 +5,7 @@ using System.Linq;
 using System.Numerics;
 using System.Windows.Forms;
 using System.Windows.Forms.Design;
-using BFC.Bonsai.ArduCam;
+using BFC.Bonsai.UVC;
 using Bonsai;
 using Bonsai.Design;
 using Bonsai.Expressions;
@@ -13,23 +13,23 @@ using Hexa.NET.ImGui;
 using OpenCV.Net;
 using OpenTK.Graphics.OpenGL4;
 
-[assembly: TypeVisualizer(typeof(ArducamCaptureVisualizer), Target = typeof(ArducamCapture))]
+[assembly: TypeVisualizer(typeof(UvcCaptureVisualizer), Target = typeof(UvcCapture))]
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// Shows the live video of an <see cref="ArducamCapture"/> together with a Dear ImGui panel to adjust every
+    /// Shows the live video of an <see cref="UvcCapture"/> together with a Dear ImGui panel to adjust every
     /// camera control. Edits are written to the node's settings, so the node's properties (and the property grid)
     /// follow the panel, and property changes made while running show up in the panel.
     /// </summary>
-    public class ArducamCaptureVisualizer : DialogTypeVisualizer
+    public class UvcCaptureVisualizer : DialogTypeVisualizer
     {
         const float PanelWidth = 360f;
         static readonly TimeSpan GridRefreshInterval = TimeSpan.FromMilliseconds(100);
 
         readonly object frameGate = new object();
         ImGuiControl? control;
-        ArducamCapture? node;
+        UvcCapture? node;
         ControlsViewModel? viewModel;
         IUIService? uiService;
         IplImage? pendingFrame;
@@ -44,14 +44,14 @@ namespace BFC.Bonsai.ArduCam
         {
             var context = (ITypeVisualizerContext)provider.GetService(typeof(ITypeVisualizerContext));
             var visualizerElement = ExpressionBuilder.GetVisualizerElement(context.Source);
-            var element = (ArducamCapture)ExpressionBuilder.GetWorkflowElement(visualizerElement.Builder);
+            var element = (UvcCapture)ExpressionBuilder.GetWorkflowElement(visualizerElement.Builder);
             Initialize(
                 element,
                 provider.GetService(typeof(IUIService)) as IUIService,
                 (IDialogTypeVisualizerService)provider.GetService(typeof(IDialogTypeVisualizerService)));
         }
 
-        internal void Initialize(ArducamCapture capture, IUIService? ui, IDialogTypeVisualizerService? dialog)
+        internal void Initialize(UvcCapture capture, IUIService? ui, IDialogTypeVisualizerService? dialog)
         {
             node = capture;
             uiService = ui;
@@ -106,7 +106,7 @@ namespace BFC.Bonsai.ArduCam
             ImGui.SetNextWindowSize(io.DisplaySize);
             const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove |
                                            ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoBringToFrontOnFocus;
-            if (ImGui.Begin("ArducamRoot", flags))
+            if (ImGui.Begin("UvcRoot", flags))
             {
                 var available = ImGui.GetContentRegionAvail();
                 if (ImGui.BeginChild("video", new Vector2(Math.Max(1f, available.X - PanelWidth), 0f)))

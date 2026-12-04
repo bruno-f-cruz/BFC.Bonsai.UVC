@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
-    public class ArducamDeviceLocatorTests
+    public class UvcDeviceLocatorTests
     {
         sealed class FakeEnumerator : IDeviceEnumerator
         {
@@ -24,7 +24,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void List_ReturnsArducamWithSerialAndDirectShowIndex()
         {
-            var result = ArducamDeviceLocator.List(new FakeEnumerator(Integrated(0), Arducam(1, "SN0001")));
+            var result = UvcDeviceLocator.List(new FakeEnumerator(Integrated(0), Arducam(1, "SN0001")));
 
             Assert.AreEqual(1, result.Count);
             Assert.AreEqual("SN0001", result[0].Serial);
@@ -34,53 +34,57 @@ namespace BFC.Bonsai.ArduCam.Tests
         }
 
         [TestMethod]
-        public void List_ExcludesVidPidNotOnAllowList()
+        public void List_IncludesAnyVendorWithARealSerial_ByDefault()
         {
-            var result = ArducamDeviceLocator.List(new FakeEnumerator(Integrated(0)));
-            Assert.AreEqual(0, result.Count);
+            var result = UvcDeviceLocator.List(new FakeEnumerator(Integrated(0), Other(1, "ABC123"), Arducam(2, "SN0001")));
+            CollectionAssert.AreEqual(new[] { "ABC123", "SN0001" }, result.Select(d => d.Serial).ToArray(),
+                "integrated camera has a Windows-generated id so is skipped");
         }
 
         [TestMethod]
         public void List_HonorsCustomAllowList()
         {
-            var result = ArducamDeviceLocator.List(new FakeEnumerator(Integrated(0)), new[] { ((ushort)0x174F, (ushort)0x11A8) });
-            Assert.AreEqual(0, result.Count, "Integrated camera has no real serial (Windows-generated id) so is skipped");
+            var result = UvcDeviceLocator.List(new FakeEnumerator(Other(0, "ABC123"), Arducam(1, "SN0001")), new[] { ((ushort)0x0C45, (ushort)0x6366) });
+            CollectionAssert.AreEqual(new[] { "SN0001" }, result.Select(d => d.Serial).ToArray());
         }
+
+        static RawVideoDevice Other(int index, string serial) =>
+            new RawVideoDevice(index, @"@device:pnp:\\?\usb#vid_046d&pid_0825&mi_00#7&1&0&0000#{guid}\global", @"USB\VID_046D&PID_0825\" + serial);
 
         [TestMethod]
         public void List_SkipsDevicesWithoutRealSerial()
         {
             var noSerial = new RawVideoDevice(2, "path", @"USB\VID_0C45&PID_6366\6&1A2B3C4D&0&1");
-            Assert.AreEqual(0, ArducamDeviceLocator.List(new FakeEnumerator(noSerial)).Count);
+            Assert.AreEqual(0, UvcDeviceLocator.List(new FakeEnumerator(noSerial)).Count);
         }
 
         [TestMethod]
         public void List_EmptyWhenNothingConnected()
         {
-            Assert.AreEqual(0, ArducamDeviceLocator.List(new FakeEnumerator()).Count);
+            Assert.AreEqual(0, UvcDeviceLocator.List(new FakeEnumerator()).Count);
         }
 
         [TestMethod]
         public void List_HandlesNullParentInstanceId()
         {
             var orphan = new RawVideoDevice(0, "path", null);
-            Assert.AreEqual(0, ArducamDeviceLocator.List(new FakeEnumerator(orphan)).Count);
+            Assert.AreEqual(0, UvcDeviceLocator.List(new FakeEnumerator(orphan)).Count);
         }
 
         [TestMethod]
         public void Find_IsCaseInsensitiveAndExact()
         {
             var e = new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0002"));
-            Assert.AreEqual(0, ArducamDeviceLocator.Find("sn0001", e).DirectShowIndex);
-            Assert.AreEqual(1, ArducamDeviceLocator.Find("SN0002", e).DirectShowIndex);
-            Assert.ThrowsException<InvalidOperationException>(() => ArducamDeviceLocator.Find("SN000", e));
+            Assert.AreEqual(0, UvcDeviceLocator.Find("sn0001", e).DirectShowIndex);
+            Assert.AreEqual(1, UvcDeviceLocator.Find("SN0002", e).DirectShowIndex);
+            Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Find("SN000", e));
         }
 
         [TestMethod]
         public void Find_ThrowsNamingSerialWhenNoMatch()
         {
             var ex = Assert.ThrowsException<InvalidOperationException>(
-                () => ArducamDeviceLocator.Find("NOPE", new FakeEnumerator(Arducam(0, "SN0001"))));
+                () => UvcDeviceLocator.Find("NOPE", new FakeEnumerator(Arducam(0, "SN0001"))));
             StringAssert.Contains(ex.Message, "NOPE");
         }
 
@@ -88,7 +92,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void Find_ThrowsNamingSerialAndCountWhenDuplicated()
         {
             var e = new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0001"));
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => ArducamDeviceLocator.Find("SN0001", e));
+            var ex = Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Find("SN0001", e));
             StringAssert.Contains(ex.Message, "SN0001");
             StringAssert.Contains(ex.Message, "2");
         }
@@ -96,20 +100,20 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Find_ThrowsOnEmptySerial()
         {
-            Assert.ThrowsException<ArgumentException>(() => ArducamDeviceLocator.Find("", new FakeEnumerator()));
-            Assert.ThrowsException<ArgumentException>(() => ArducamDeviceLocator.Find(null, new FakeEnumerator()));
+            Assert.ThrowsException<ArgumentException>(() => UvcDeviceLocator.Find("", new FakeEnumerator()));
+            Assert.ThrowsException<ArgumentException>(() => UvcDeviceLocator.Find(null, new FakeEnumerator()));
         }
 
         [TestMethod]
         public void Find_MatchesSerialWithSpecialCharacters()
         {
             var e = new FakeEnumerator(Arducam(0, "AB 12-x"));
-            Assert.AreEqual(0, ArducamDeviceLocator.Find("ab 12-X", e).DirectShowIndex);
+            Assert.AreEqual(0, UvcDeviceLocator.Find("ab 12-X", e).DirectShowIndex);
         }
     }
 }
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
     public class DirectShowPnpEnumeratorTests
@@ -117,7 +121,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void SystemEnumerator_ListsWithoutThrowingAndSerialsAreNonEmpty()
         {
-            foreach (var camera in ArducamDeviceLocator.List())
+            foreach (var camera in UvcDeviceLocator.List())
             {
                 Console.WriteLine($"{camera.Serial} index={camera.DirectShowIndex} {camera.Vid:X4}:{camera.Pid:X4}");
                 Assert.IsFalse(string.IsNullOrEmpty(camera.Serial));
@@ -126,7 +130,7 @@ namespace BFC.Bonsai.ArduCam.Tests
     }
 }
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
     public class PathConversionTests

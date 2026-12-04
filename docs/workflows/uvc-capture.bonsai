@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:p1="clr-namespace:BFC.Bonsai.UVC;assembly=BFC.Bonsai.UVC"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="p1:UvcCapture">
+          <p1:SerialNumber>SN0001</p1:SerialNumber>
+          <p1:Mode>MJPG 1920x1080 @ 30 fps</p1:Mode>
+          <p1:AutoFocus>false</p1:AutoFocus>
+          <p1:AutoExposure>false</p1:AutoExposure>
+          <p1:Exposure>-3</p1:Exposure>
+          <p1:Gamma>100</p1:Gamma>
+        </Combinator>
+      </Expression>
+    </Nodes>
+    <Edges />
+  </Workflow>
+</WorkflowBuilder>

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
     public class ControlsViewModelTests
@@ -14,13 +14,13 @@ namespace BFC.Bonsai.ArduCam.Tests
             [SettingNames.Exposure] = new ControlRange(-13, -1, 1, -6, true),
         };
 
-        static ControlsViewModel New(ArducamSettings settings) =>
+        static ControlsViewModel New(UvcSettings settings) =>
             new ControlsViewModel(settings, name => Ranges.TryGetValue(name, out var r) ? r : null);
 
         [TestMethod]
         public void Controls_ListsOnlyControlsTheCameraSupports()
         {
-            var vm = New(new ArducamSettings());
+            var vm = New(new UvcSettings());
             CollectionAssert.AreEquivalent(
                 new[] { SettingNames.Focus, SettingNames.Brightness, SettingNames.Exposure },
                 vm.Controls.Select(c => c.Name).ToList());
@@ -29,14 +29,14 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Controls_EmptyUntilCameraReportsRanges()
         {
-            var vm = new ControlsViewModel(new ArducamSettings(), name => null);
+            var vm = new ControlsViewModel(new UvcSettings(), name => null);
             Assert.AreEqual(0, vm.Controls.Count);
         }
 
         [TestMethod]
         public void GetValue_ShowsDeviceDefaultWhenUnsetAndSettingWhenSet()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var vm = New(settings);
             Assert.AreEqual(0, vm.GetValue(SettingNames.Brightness));
 
@@ -48,7 +48,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void SetValue_WritesSettingWithUiOriginClampedAndSnappedToStep()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var origins = new List<ChangeOrigin>();
             settings.Changed += (s, e) => origins.Add(e.Origin);
             var vm = New(settings);
@@ -65,7 +65,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void SetValue_RaisesUiEditedOnlyForRealChanges()
         {
-            var vm = New(new ArducamSettings());
+            var vm = New(new UvcSettings());
             var count = 0;
             vm.UiEdited += (s, e) => count++;
 
@@ -78,7 +78,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void NodeEdits_DoNotRaiseUiEdited()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var vm = New(settings);
             var count = 0;
             vm.UiEdited += (s, e) => count++;
@@ -91,7 +91,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void ManualControlIsDisabledWhileAutoIsOn()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var vm = New(settings);
             Assert.IsTrue(vm.IsManualEnabled(SettingNames.Focus));
 
@@ -105,7 +105,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void SetAuto_IgnoredForControlsWithoutAutoMode()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var vm = New(settings);
 
             vm.SetAuto(SettingNames.Brightness, true);
@@ -117,7 +117,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Reset_WritesCameraDefault_AndTurnsAutoOn()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var vm = New(settings);
 
             vm.SetValue(SettingNames.Brightness, 30);
@@ -134,7 +134,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void ResetAll_WritesEveryCameraDefault()
         {
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             var vm = New(settings);
 
             vm.SetValue(SettingNames.Brightness, 30);
@@ -154,7 +154,7 @@ namespace BFC.Bonsai.ArduCam.Tests
                 [SettingNames.Brightness] = new ControlRange(-64, 64, 1, 0, false, current: 40),
                 [SettingNames.Exposure] = new ControlRange(-13, -1, 1, -6, true, current: -9, currentAuto: false),
             };
-            var vm = new ControlsViewModel(new ArducamSettings(), n => ranges.TryGetValue(n, out var r) ? r : null);
+            var vm = new ControlsViewModel(new UvcSettings(), n => ranges.TryGetValue(n, out var r) ? r : null);
             Assert.AreEqual(40, vm.GetValue(SettingNames.Brightness));
             Assert.AreEqual(-9, vm.GetValue(SettingNames.Exposure));
             Assert.IsFalse(vm.GetAuto(SettingNames.Exposure));

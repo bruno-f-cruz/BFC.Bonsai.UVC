@@ -1,24 +1,24 @@
 using System;
 using System.Collections.Generic;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// A reference to a shared <see cref="ArducamDevice"/>. Disposing it releases the reference.
+    /// A reference to a shared <see cref="UvcDevice"/>. Disposing it releases the reference.
     /// </summary>
-    public sealed class ArducamDeviceLease : IDisposable
+    public sealed class UvcDeviceLease : IDisposable
     {
         readonly Action release;
         int released;
 
-        internal ArducamDeviceLease(ArducamDevice device, Action release)
+        internal UvcDeviceLease(UvcDevice device, Action release)
         {
             Device = device;
             this.release = release;
         }
 
         /// <summary>Gets the leased device.</summary>
-        public ArducamDevice Device { get; }
+        public UvcDevice Device { get; }
 
         /// <inheritdoc/>
         public void Dispose()
@@ -28,15 +28,15 @@ namespace BFC.Bonsai.ArduCam
     }
 
     /// <summary>
-    /// Shares one open <see cref="ArducamDevice"/> per camera serial, reference counted.
+    /// Shares one open <see cref="UvcDevice"/> per camera serial, reference counted.
     /// </summary>
-    public sealed class ArducamDeviceRegistry
+    public sealed class UvcDeviceRegistry
     {
         sealed class Entry
         {
-            public Entry(string key, ArducamDevice device) { Key = key; Device = device; }
+            public Entry(string key, UvcDevice device) { Key = key; Device = device; }
             public string Key { get; }
-            public ArducamDevice Device { get; }
+            public UvcDevice Device { get; }
             public int Count;
         }
 
@@ -45,24 +45,24 @@ namespace BFC.Bonsai.ArduCam
         readonly IDeviceEnumerator enumerator;
         readonly ICameraBackendFactory factory;
 
-        /// <summary>Initializes a new instance of the <see cref="ArducamDeviceRegistry"/> class.</summary>
-        public ArducamDeviceRegistry(IDeviceEnumerator enumerator, ICameraBackendFactory factory)
+        /// <summary>Initializes a new instance of the <see cref="UvcDeviceRegistry"/> class.</summary>
+        public UvcDeviceRegistry(IDeviceEnumerator enumerator, ICameraBackendFactory factory)
         {
             this.enumerator = enumerator;
             this.factory = factory;
         }
 
         /// <summary>Gets the registry using the system DirectShow enumerator and OpenCV backend.</summary>
-        public static ArducamDeviceRegistry Default { get; } =
-            new ArducamDeviceRegistry(new DirectShowPnpEnumerator(), new DirectShowCameraBackendFactory());
+        public static UvcDeviceRegistry Default { get; } =
+            new UvcDeviceRegistry(new DirectShowPnpEnumerator(), new DirectShowCameraBackendFactory());
 
         /// <summary>
         /// Opens (or shares) the camera with the given serial. Throws if it is not connected or the serial is ambiguous.
         /// Sharing a camera between callers requires they use the same settings object.
         /// </summary>
-        public ArducamDeviceLease Acquire(string serial, ArducamSettings? settings = null)
+        public UvcDeviceLease Acquire(string serial, UvcSettings? settings = null)
         {
-            var info = ArducamDeviceLocator.Find(serial, enumerator);
+            var info = UvcDeviceLocator.Find(serial, enumerator);
             var key = info.Serial.ToUpperInvariant();
 
             lock (gate)
@@ -76,13 +76,13 @@ namespace BFC.Bonsai.ArduCam
                     return Lease(existing);
                 }
 
-                var entry = new Entry(key, new ArducamDevice(info, settings ?? new ArducamSettings(), factory)) { Count = 1 };
+                var entry = new Entry(key, new UvcDevice(info, settings ?? new UvcSettings(), factory)) { Count = 1 };
                 entries[key] = entry;
                 return Lease(entry);
             }
         }
 
-        ArducamDeviceLease Lease(Entry entry) => new ArducamDeviceLease(entry.Device, () => Release(entry));
+        UvcDeviceLease Lease(Entry entry) => new UvcDeviceLease(entry.Device, () => Release(entry));
 
         void Release(Entry entry)
         {

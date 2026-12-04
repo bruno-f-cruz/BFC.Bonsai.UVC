@@ -9,7 +9,7 @@ using Bonsai.Design;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     /// <summary>
     /// Renders the real visualizer (OpenGL + ImGui) in a window with a fake camera.
@@ -80,16 +80,16 @@ namespace BFC.Bonsai.ArduCam.Tests
         {
             RunOnStaThread(() =>
             {
-                var node = new ArducamCapture
+                var node = new UvcCapture
                 {
                     SerialNumber = "SN0001",
-                    Registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()),
+                    Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()),
                 };
                 using (node.Generate().Subscribe(f => f.Dispose()))
                 using (var form = new Form { Width = 1000, Height = 600 })
                 {
                     var host = new HostService(form);
-                    var visualizer = new ArducamCaptureVisualizer();
+                    var visualizer = new UvcCaptureVisualizer();
                     visualizer.Initialize(node, null, host);
                     form.Show();
                     if (!host.Control!.HasValidContext) Assert.Inconclusive("No OpenGL context.");
@@ -122,10 +122,10 @@ namespace BFC.Bonsai.ArduCam.Tests
             RunOnStaThread(() =>
             {
                 var factory = new FakeFactory();
-                var node = new ArducamCapture
+                var node = new UvcCapture
                 {
                     SerialNumber = "SN0001",
-                    Registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory),
+                    Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory),
                 };
                 using (node.Generate().Subscribe(f => f.Dispose()))
                 using (var form = new Form { Width = 1000, Height = 600 })
@@ -134,7 +134,7 @@ namespace BFC.Bonsai.ArduCam.Tests
 
                     var ui = new CountingUiService();
                     var host = new HostService(form);
-                    var visualizer = new ArducamCaptureVisualizer();
+                    var visualizer = new UvcCaptureVisualizer();
                     visualizer.Initialize(node, ui, host);
 
                     form.Show();

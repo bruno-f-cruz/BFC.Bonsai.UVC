@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
     /// Describes one control shown in the visualizer panel.
@@ -29,7 +29,7 @@ namespace BFC.Bonsai.ArduCam
 
     /// <summary>
     /// UI-framework-independent logic of the visualizer's controls panel. It holds no copy of the values:
-    /// everything is read from and written to <see cref="ArducamSettings"/>, which is how the panel and the
+    /// everything is read from and written to <see cref="UvcSettings"/>, which is how the panel and the
     /// node's properties stay in sync from any thread.
     /// </summary>
     internal sealed class ControlsViewModel
@@ -49,10 +49,10 @@ namespace BFC.Bonsai.ArduCam
             (SettingNames.BacklightCompensation, null),
         };
 
-        readonly ArducamSettings settings;
+        readonly UvcSettings settings;
         readonly Func<string, ControlRange?> getRange;
 
-        public ControlsViewModel(ArducamSettings settings, Func<string, ControlRange?> getRange)
+        public ControlsViewModel(UvcSettings settings, Func<string, ControlRange?> getRange)
         {
             this.settings = settings;
             this.getRange = getRange;

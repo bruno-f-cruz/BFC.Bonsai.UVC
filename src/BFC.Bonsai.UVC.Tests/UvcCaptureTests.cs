@@ -5,21 +5,21 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Xml.Serialization;
-using BFC.Bonsai.ArduCam;
+using BFC.Bonsai.UVC;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
-    public class ArducamSerialConverterTests
+    public class UvcSerialConverterTests
     {
-        static ArducamDeviceInfo Info(string serial) => ArducamDeviceLocator.List(new FixedEnumerator(serial))[0];
+        static UvcDeviceInfo Info(string serial) => UvcDeviceLocator.List(new FixedEnumerator(serial))[0];
 
         [TestMethod]
         public void StandardValues_ListConnectedSerials()
         {
-            var converter = new ArducamSerialConverter(() => new[] { Info("SN0001"), Info("SN0002") });
+            var converter = new UvcSerialConverter(() => new[] { Info("SN0001"), Info("SN0002") });
 
             var values = converter.GetStandardValues(null)!.Cast<string>().ToList();
 
@@ -30,37 +30,37 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void StandardValues_AreNotExclusiveSoWorkflowsCanNameAnUnpluggedCamera()
         {
-            Assert.IsFalse(new ArducamSerialConverter(() => new ArducamDeviceInfo[0]).GetStandardValuesExclusive(null));
+            Assert.IsFalse(new UvcSerialConverter(() => new UvcDeviceInfo[0]).GetStandardValuesExclusive(null));
         }
 
         [TestMethod]
         public void StandardValues_EmptyWhenNoCamerasConnected()
         {
-            var converter = new ArducamSerialConverter(() => new ArducamDeviceInfo[0]);
+            var converter = new UvcSerialConverter(() => new UvcDeviceInfo[0]);
             Assert.AreEqual(0, converter.GetStandardValues(null)!.Count);
         }
 
         [TestMethod]
         public void StandardValues_EmptyAndNoExceptionWhenEnumerationFails()
         {
-            var converter = new ArducamSerialConverter(() => throw new InvalidOperationException("COM exploded"));
+            var converter = new UvcSerialConverter(() => throw new InvalidOperationException("COM exploded"));
             Assert.AreEqual(0, converter.GetStandardValues(null)!.Count);
         }
     }
 
     [TestClass]
-    public class ArducamCaptureTests
+    public class UvcCaptureTests
     {
-        static ArducamCapture NewNode(FakeFactory factory) => new ArducamCapture
+        static UvcCapture NewNode(FakeFactory factory) => new UvcCapture
         {
             SerialNumber = "SN0001",
-            Registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory),
+            Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory),
         };
 
         [TestMethod]
         public void SettingAProperty_WritesSettingsWithNodeOrigin()
         {
-            var node = new ArducamCapture();
+            var node = new UvcCapture();
             var events = new List<SettingChangedEventArgs>();
             node.Settings.Changed += (s, e) => events.Add(e);
 
@@ -74,7 +74,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void PropertyReflectsValueSetFromTheUi()
         {
-            var node = new ArducamCapture();
+            var node = new UvcCapture();
             node.Settings.Set(SettingNames.Gain, 42, ChangeOrigin.Ui);
             Assert.AreEqual(42, node.Gain);
         }
@@ -82,13 +82,13 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void EveryNullableSettingHasAMatchingRoundTrippingProperty()
         {
-            var node = new ArducamCapture();
-            foreach (var name in ArducamSettings.Names)
+            var node = new UvcCapture();
+            foreach (var name in UvcSettings.Names)
             {
                 // The stream settings are exposed together as Mode (see Mode_SetsFormatSizeAndRate_RoundTrips_AndClears).
                 if (name == SettingNames.Width || name == SettingNames.Height ||
                     name == SettingNames.FrameRate || name == SettingNames.PixelFormat) continue;
-                var property = typeof(ArducamCapture).GetProperty(name);
+                var property = typeof(UvcCapture).GetProperty(name);
                 Assert.IsNotNull(property, "missing property " + name);
 
                 var type = Nullable.GetUnderlyingType(property!.PropertyType) ?? property.PropertyType;
@@ -103,12 +103,12 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Xml_RoundTripsPropertiesAndHidesInternals()
         {
-            var serializer = new XmlSerializer(typeof(ArducamCapture));
-            var node = new ArducamCapture { SerialNumber = "SN0001", Focus = 5, AutoExposure = true };
+            var serializer = new XmlSerializer(typeof(UvcCapture));
+            var node = new UvcCapture { SerialNumber = "SN0001", Focus = 5, AutoExposure = true };
 
             string xml;
             using (var writer = new StringWriter()) { serializer.Serialize(writer, node); xml = writer.ToString(); }
-            var copy = (ArducamCapture)serializer.Deserialize(new StringReader(xml))!;
+            var copy = (UvcCapture)serializer.Deserialize(new StringReader(xml))!;
 
             Assert.AreEqual("SN0001", copy.SerialNumber);
             Assert.AreEqual(5, copy.Focus);
@@ -123,17 +123,17 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void Generate_WithEmptySerialErrors()
         {
             Exception? error = null;
-            new ArducamCapture().Generate().Subscribe(_ => { }, e => error = e);
+            new UvcCapture().Generate().Subscribe(_ => { }, e => error = e);
             Assert.IsInstanceOfType(error, typeof(ArgumentException));
         }
 
         [TestMethod]
         public void Generate_ForMissingCameraErrorsNamingTheSerial()
         {
-            var node = new ArducamCapture
+            var node = new UvcCapture
             {
                 SerialNumber = "NOPE",
-                Registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()),
+                Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()),
             };
             Exception? error = null;
             node.Generate().Subscribe(_ => { }, e => error = e);

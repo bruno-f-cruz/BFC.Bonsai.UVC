@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
-using BFC.Bonsai.ArduCam;
+using BFC.Bonsai.UVC;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     sealed class FakeBackend : ICameraBackend
     {
@@ -39,7 +39,7 @@ namespace BFC.Bonsai.ArduCam.Tests
     {
         public readonly List<FakeBackend> Opened = new List<FakeBackend>();
         public Action<FakeBackend>? Configure;
-        public ICameraBackend Open(ArducamDeviceInfo device)
+        public ICameraBackend Open(UvcDeviceInfo device)
         {
             var backend = new FakeBackend();
             Configure?.Invoke(backend);
@@ -70,13 +70,13 @@ namespace BFC.Bonsai.ArduCam.Tests
     }
 
     [TestClass]
-    public class ArducamDeviceTests
+    public class UvcDeviceTests
     {
         [TestMethod]
         public void Acquire_SameSerialSharesOneDeviceAndLastReleaseDisposesBackend()
         {
             var factory = new FakeFactory();
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
 
             var a = registry.Acquire("sn0001");
             var b = registry.Acquire("SN0001");
@@ -93,22 +93,22 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Acquire_SameSerialWithDifferentSettingsObjectThrows()
         {
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
-            using (registry.Acquire("SN0001", new ArducamSettings()))
-                Assert.ThrowsException<InvalidOperationException>(() => registry.Acquire("SN0001", new ArducamSettings()));
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
+            using (registry.Acquire("SN0001", new UvcSettings()))
+                Assert.ThrowsException<InvalidOperationException>(() => registry.Acquire("SN0001", new UvcSettings()));
         }
 
         [TestMethod]
         public void Acquire_UnknownSerialThrows()
         {
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
             Assert.ThrowsException<InvalidOperationException>(() => registry.Acquire("SN9999"));
         }
 
         [TestMethod]
         public void Frames_EmitsFramesToSubscribers()
         {
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
             using (var lease = registry.Acquire("SN0001"))
             {
                 var count = 0;
@@ -122,7 +122,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         {
             var firstOpen = true;
             var factory = new FakeFactory { Configure = b => { if (firstOpen) b.FailWith = new InvalidOperationException("unplugged"); firstOpen = false; } };
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
             var first = registry.Acquire("SN0001");
             Exception? error = null;
             first.Device.Frames.Subscribe(_ => { }, e => error = e);
@@ -140,7 +140,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void SettingChange_IsAppliedToBackend()
         {
             var factory = new FakeFactory();
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
             using (var lease = registry.Acquire("SN0001"))
             {
                 Wait.Until(() => factory.Opened.Count == 1, "backend open");
@@ -153,8 +153,8 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void InitialNonNullSettingsAreAppliedOnOpen_AndNullsAreNot()
         {
             var factory = new FakeFactory();
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
-            var settings = new ArducamSettings();
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var settings = new UvcSettings();
             settings.Set(SettingNames.Focus, 300, ChangeOrigin.Node);
 
             using (registry.Acquire("SN0001", settings))
@@ -168,7 +168,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void AutoFlagTrue_AppliesAutoMode()
         {
             var factory = new FakeFactory();
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
             using (var lease = registry.Acquire("SN0001"))
             {
                 Wait.Until(() => factory.Opened.Count == 1, "backend open");
@@ -181,7 +181,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void StreamSettingChange_ReconfiguresStreamOnce()
         {
             var factory = new FakeFactory();
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
             using (var lease = registry.Acquire("SN0001"))
             {
                 Wait.Until(() => factory.Opened.Count == 1, "backend open");
@@ -194,7 +194,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void GetRange_IsAvailableAfterOpenAndNullForUnsupportedControls()
         {
             var factory = new FakeFactory();
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
             using (var lease = registry.Acquire("SN0001"))
             {
                 Wait.Until(() => lease.Device.GetRange(SettingNames.Focus) != null, "range");

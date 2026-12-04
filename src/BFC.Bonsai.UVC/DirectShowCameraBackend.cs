@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using OpenCV.Net;
 
-namespace BFC.Bonsai.ArduCam
+namespace BFC.Bonsai.UVC
 {
     /// <summary>
     /// Creates <see cref="DirectShowCameraBackend"/> instances.
@@ -12,7 +12,7 @@ namespace BFC.Bonsai.ArduCam
     public sealed class DirectShowCameraBackendFactory : ICameraBackendFactory
     {
         /// <inheritdoc/>
-        public ICameraBackend Open(ArducamDeviceInfo device) => new DirectShowCameraBackend(device);
+        public ICameraBackend Open(UvcDeviceInfo device) => new DirectShowCameraBackend(device);
     }
 
     /// <summary>
@@ -69,7 +69,7 @@ namespace BFC.Bonsai.ArduCam
         IAMCameraControl? cameraControl;
         Capture? capture;
 
-        public DirectShowCameraBackend(ArducamDeviceInfo device)
+        public DirectShowCameraBackend(UvcDeviceInfo device)
         {
             cameraIndex = device.DirectShowIndex;
             capture = Capture.CreateCameraCapture(cameraIndex);

@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace BFC.Bonsai.ArduCam.Tests
+namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
     public class StreamModeTests
@@ -58,7 +58,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Mode_SetsFormatSizeAndRate_RoundTrips_AndClears()
         {
-            var node = new ArducamCapture { Mode = "mjpg 1920 x 1080 @ 30 fps" };
+            var node = new UvcCapture { Mode = "mjpg 1920 x 1080 @ 30 fps" };
             Assert.AreEqual("MJPG", node.Settings.Get<string?>(SettingNames.PixelFormat));
             Assert.AreEqual(1920, node.Settings.Get<int?>(SettingNames.Width));
             Assert.AreEqual(1080, node.Settings.Get<int?>(SettingNames.Height));
@@ -79,7 +79,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void ModeConverter_RejectsGarbage()
         {
-            var converter = System.ComponentModel.TypeDescriptor.GetProperties(new ArducamCapture())["Mode"]!.Converter;
+            var converter = System.ComponentModel.TypeDescriptor.GetProperties(new UvcCapture())["Mode"]!.Converter;
             Assert.IsTrue(converter.GetStandardValuesSupported());
             Assert.ThrowsException<FormatException>(() => converter.ConvertFrom(null, null, "1920x1080"));
             Assert.AreEqual("MJPG 640x480 @ 30 fps", converter.ConvertFrom(null, null, " MJPG 640x480 @ 30 fps "));
@@ -89,11 +89,11 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void Device_WithUnsupportedMode_FaultsWithClearError()
         {
             var factory = new FakeFactory { Configure = b => b.Modes = Modes };
-            var settings = new ArducamSettings();
+            var settings = new UvcSettings();
             settings.Set(SettingNames.Width, 3264, ChangeOrigin.Node);
             settings.Set(SettingNames.Height, 2448, ChangeOrigin.Node);
             settings.Set(SettingNames.PixelFormat, "YUY2", ChangeOrigin.Node);
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
 
             Exception? error = null;
             using (var lease = registry.Acquire("SN0001", settings))
@@ -107,7 +107,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void Device_MeasuresDeliveredFrameRate()
         {
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory());
             using (var lease = registry.Acquire("SN0001"))
             using (lease.Device.Frames.Subscribe(f => f.Dispose()))
             {
@@ -118,9 +118,9 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void ModeDropDown_OnRealCamera_ListsAllModes_AndRejectsUnofferedOnes()
         {
-            var cameras = ArducamDeviceLocator.List();
-            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
-            var node = new ArducamCapture { SerialNumber = cameras[0].Serial };
+            var cameras = UvcHardwareTests.TestCameras();
+            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
+            var node = new UvcCapture { SerialNumber = cameras[0].Serial };
             var converter = System.ComponentModel.TypeDescriptor.GetProperties(node)["Mode"]!.Converter;
             var context = new GridContext { Instance = node };
 
@@ -136,9 +136,9 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void ControlConverter_RejectsValuesOutsideTheCameraRange_OnRealCamera()
         {
-            var cameras = ArducamDeviceLocator.List();
-            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
-            var node = new ArducamCapture { SerialNumber = cameras[0].Serial };
+            var cameras = UvcHardwareTests.TestCameras();
+            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
+            var node = new UvcCapture { SerialNumber = cameras[0].Serial };
             var gamma = System.ComponentModel.TypeDescriptor.GetProperties(node)["Gamma"]!;
             var context = new GridContext { Instance = node, PropertyDescriptor = gamma };
 
@@ -151,7 +151,7 @@ namespace BFC.Bonsai.ArduCam.Tests
         [TestMethod]
         public void ControlConverter_WithoutCamera_AcceptsAnyNumber()
         {
-            var node = new ArducamCapture { SerialNumber = "NO-SUCH-CAMERA" };
+            var node = new UvcCapture { SerialNumber = "NO-SUCH-CAMERA" };
             var gamma = System.ComponentModel.TypeDescriptor.GetProperties(node)["Gamma"]!;
             Assert.AreEqual(0, gamma.Converter.ConvertFrom(new GridContext { Instance = node, PropertyDescriptor = gamma }, null, "0"));
         }
@@ -160,8 +160,8 @@ namespace BFC.Bonsai.ArduCam.Tests
         public void Device_ClampsOutOfRangeControlValues()
         {
             var factory = new FakeFactory();
-            var registry = new ArducamDeviceRegistry(new FixedEnumerator("SN0001"), factory);
-            var settings = new ArducamSettings();
+            var registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory);
+            var settings = new UvcSettings();
             settings.Set(SettingNames.Brightness, 500, ChangeOrigin.Node);
             using (var lease = registry.Acquire("SN0001", settings))
                 Wait.Until(() => factory.Opened.Count > 0 && factory.Opened[0].Calls.Contains("set:Brightness=64:manual"), "clamped brightness");
