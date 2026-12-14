@@ -12,6 +12,10 @@
     <PackageReference Include="OpenCV.Net.runtime.win-x64" Version="2.4.13" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The documentation's extension example is compiled and tested here so it cannot go stale. -->
+    <Compile Include="..\..\docs\examples\ArducamCapture.cs" Link="Examples\ArducamCapture.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\BFC.Bonsai.UVC\BFC.Bonsai.UVC.csproj" />
   </ItemGroup>
   <Target Name="CopyOpenCvNativeDlls" BeforeTargets="Build">

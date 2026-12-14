@@ -13,6 +13,7 @@
           <p1:AutoExposure>false</p1:AutoExposure>
           <p1:Exposure>-3</p1:Exposure>
           <p1:Gamma>100</p1:Gamma>
+          <p1:PowerLineFrequency>2</p1:PowerLineFrequency>
         </Combinator>
       </Expression>
     </Nodes>

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace BFC.Bonsai.UVC.Tests
@@ -42,9 +43,9 @@ namespace BFC.Bonsai.UVC.Tests
         [TestMethod]
         public void FourCC_ReadsStandardSubtypes_AndRejectsOthers()
         {
-            Assert.AreEqual("MJPG", DirectShowFormats.FourCC(new Guid("47504A4D-0000-0010-8000-00AA00389B71")));
-            Assert.AreEqual("YUY2", DirectShowFormats.FourCC(new Guid("32595559-0000-0010-8000-00AA00389B71")));
-            Assert.IsNull(DirectShowFormats.FourCC(new Guid("E436EB7D-524F-11CE-9F53-0020AF0BA770")));
+            Assert.AreEqual("MJPG", MF.FourCC(new Guid("47504A4D-0000-0010-8000-00AA00389B71")));
+            Assert.AreEqual("YUY2", MF.FourCC(new Guid("32595559-0000-0010-8000-00AA00389B71")));
+            Assert.IsNull(MF.FourCC(new Guid("E436EB7D-524F-11CE-9F53-0020AF0BA770")));
         }
 
         [TestMethod]
@@ -118,9 +119,9 @@ namespace BFC.Bonsai.UVC.Tests
         [TestMethod]
         public void ModeDropDown_OnRealCamera_ListsAllModes_AndRejectsUnofferedOnes()
         {
-            var cameras = UvcHardwareTests.TestCameras();
-            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
-            var node = new UvcCapture { SerialNumber = cameras[0].Serial };
+            var cameras = UvcHardwareTests.AnyCameras();
+            if (cameras.Count == 0) Assert.Inconclusive("No camera connected.");
+            var node = new UvcCapture { DeviceName = cameras[0].DisplayName };
             var converter = System.ComponentModel.TypeDescriptor.GetProperties(node)["Mode"]!.Converter;
             var context = new GridContext { Instance = node };
 
@@ -129,16 +130,17 @@ namespace BFC.Bonsai.UVC.Tests
             Assert.IsTrue(entries.Length > 1 && entries.All(e => e.EndsWith(" fps")));
             foreach (var entry in entries) Assert.AreEqual(entry, converter.ConvertFrom(context, null, entry));
 
-            var error = Assert.ThrowsException<ArgumentException>(() => converter.ConvertFrom(context, null, "YUY2 3264x2448 @ 30 fps"));
+            var format = entries[0].Split(' ')[0];
+            var error = Assert.ThrowsException<ArgumentException>(() => converter.ConvertFrom(context, null, $"{format} 3264x2449 @ 30 fps"));
             StringAssert.Contains(error.Message, "not offered");
         }
 
         [TestMethod]
         public void ControlConverter_RejectsValuesOutsideTheCameraRange_OnRealCamera()
         {
-            var cameras = UvcHardwareTests.TestCameras();
-            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
-            var node = new UvcCapture { SerialNumber = cameras[0].Serial };
+            var cameras = UvcHardwareTests.Arducams();
+            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
+            var node = new UvcCapture { DeviceName = cameras[0].DisplayName };
             var gamma = System.ComponentModel.TypeDescriptor.GetProperties(node)["Gamma"]!;
             var context = new GridContext { Instance = node, PropertyDescriptor = gamma };
 
@@ -151,7 +153,7 @@ namespace BFC.Bonsai.UVC.Tests
         [TestMethod]
         public void ControlConverter_WithoutCamera_AcceptsAnyNumber()
         {
-            var node = new UvcCapture { SerialNumber = "NO-SUCH-CAMERA" };
+            var node = new UvcCapture { DeviceName = "NO-SUCH-CAMERA" };
             var gamma = System.ComponentModel.TypeDescriptor.GetProperties(node)["Gamma"]!;
             Assert.AreEqual(0, gamma.Converter.ConvertFrom(new GridContext { Instance = node, PropertyDescriptor = gamma }, null, "0"));
         }
@@ -165,6 +167,126 @@ namespace BFC.Bonsai.UVC.Tests
             settings.Set(SettingNames.Brightness, 500, ChangeOrigin.Node);
             using (var lease = registry.Acquire("SN0001", settings))
                 Wait.Until(() => factory.Opened.Count > 0 && factory.Opened[0].Calls.Contains("set:Brightness=64:manual"), "clamped brightness");
+        }
+
+        [TestMethod]
+        public void CheckRate_AcceptsRatesInsideTheModeRange_AndExplainsOthers()
+        {
+            var modes = new[] { new VideoFormat("MJPG", 1920, 1080, 30, 5), new VideoFormat("YUY2", 640, 480, 30) };
+            Assert.IsNull(StreamModes.CheckRate(modes, 1920, 1080, "MJPG", 15));
+            Assert.IsNull(StreamModes.CheckRate(modes, 1920, 1080, "MJPG", null));
+            StringAssert.Contains(StreamModes.CheckRate(modes, 1920, 1080, "MJPG", 60), "5 to 30 fps");
+            StringAssert.Contains(StreamModes.CheckRate(modes, 640, 480, "YUY2", 15), "30 fps only");
+        }
+
+        [TestMethod]
+        public void UnsupportedRateStopsTheCaptureWithTheReason()
+        {
+            var factory = new FakeFactory { Configure = b => b.Modes = new[] { new VideoFormat("YUY2", 640, 480, 30) } };
+            var node = new UvcCapture { DeviceName = "SN0001", Mode = "YUY2 640x480 @ 15 fps", Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory) };
+            Exception? error = null;
+            using (node.Generate().Subscribe(f => f.Dispose(), e => error = e))
+                Wait.Until(() => error != null, "error");
+            StringAssert.Contains(error!.Message, "30 fps only");
+        }
+
+        [TestMethod]
+        public void RateBelowTheMaximumIsPassedToTheBackend()
+        {
+            var factory = new FakeFactory { Configure = b => b.Modes = new[] { new VideoFormat("MJPG", 1920, 1080, 30, 5) } };
+            var node = new UvcCapture { DeviceName = "SN0001", Mode = "MJPG 1920x1080 @ 10 fps", Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory) };
+            using (node.Generate().Subscribe(f => f.Dispose()))
+                Wait.Until(() => factory.Opened.Count > 0 && factory.Opened[0].Calls.Contains("stream:1920x1080@10:MJPG"), "stream configured at 10 fps");
+        }
+
+        [TestMethod]
+        public void UnsupportedRate_OnRealCamera_IsRejectedAtStart()
+        {
+            var camera = UvcHardwareTests.AnyCameras().FirstOrDefault();
+            if (camera == null) Assert.Inconclusive("No camera connected.");
+            var fixedRate = MediaFoundationCameraBackend.QueryModes(camera!.DevicePath).FirstOrDefault(m => m.MaxFrameRate >= 20 && m.MinFrameRate >= m.MaxFrameRate - 0.5);
+            if (fixedRate == null) Assert.Inconclusive("The camera has no single-rate mode.");
+
+            var node = new UvcCapture { DeviceName = camera.DisplayName, Mode = $"{fixedRate!.PixelFormat} {fixedRate.Width}x{fixedRate.Height} @ {(int)(fixedRate.MaxFrameRate / 2)} fps" };
+            Exception? error = null;
+            using (node.Generate().Subscribe(f => f.Dispose(), e => error = e))
+                Wait.Until(() => error != null, "error");
+            StringAssert.Contains(error!.Message, "fps only");
+        }
+
+        [TestMethod]
+        public void ModeDropDown_ReadsTheCameraOnce_HoweverOftenTheGridAsks()
+        {
+            var queries = 0;
+            var original = CameraInfoCache.QueryModes;
+            CameraInfoCache.Clear();
+            CameraInfoCache.QueryModes = path => { Interlocked.Increment(ref queries); return new[] { new VideoFormat("MJPG", 640, 480, 30) }; };
+            try
+            {
+                var node = new UvcCapture { Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()) };
+                var converter = System.ComponentModel.TypeDescriptor.GetProperties(node)["Mode"]!.Converter;
+                var context = new GridContext { Instance = node };
+                for (var i = 0; i < 5; i++)
+                    CollectionAssert.AreEqual(new[] { "MJPG 640x480 @ 30 fps" }, converter.GetStandardValues(context)!.Cast<string>().ToArray());
+                converter.ConvertFrom(context, null, "MJPG 640x480 @ 30 fps");
+                Assert.AreEqual(1, queries);
+            }
+            finally
+            {
+                CameraInfoCache.QueryModes = original;
+                CameraInfoCache.Clear();
+            }
+        }
+
+        [TestMethod]
+        public void UnsetControlsShowTheCameraValueStarred_AndEditsOfItNeedNoDeleting()
+        {
+            var original = CameraInfoCache.QueryRanges;
+            CameraInfoCache.Clear();
+            CameraInfoCache.QueryRanges = path => new System.Collections.Generic.Dictionary<string, ControlRange>
+            {
+                [SettingNames.Exposure] = new ControlRange(-12, -3, 1, -6, true, current: -7, currentAuto: true),
+            };
+            try
+            {
+                var node = new UvcCapture { Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()) };
+                var properties = System.ComponentModel.TypeDescriptor.GetProperties(node);
+                var exposure = properties["Exposure"]!;
+                var auto = properties["AutoExposure"]!;
+                var gain = properties["Gain"]!;
+                var exposureContext = new GridContext { Instance = node, PropertyDescriptor = exposure };
+                var autoContext = new GridContext { Instance = node, PropertyDescriptor = auto };
+                object? From(string text) => exposure.Converter.ConvertFrom(exposureContext, null, text);
+
+                Assert.AreEqual("-7*", exposure.Converter.ConvertToString(exposureContext, null));
+                Assert.AreEqual("True*", auto.Converter.ConvertToString(autoContext, null));
+                Assert.AreEqual("", gain.Converter.ConvertToString(new GridContext { Instance = node, PropertyDescriptor = gain }, null), "the camera has no gain");
+
+                Assert.IsNull(From("-7*"), "committing the shown value leaves it unset");
+                Assert.IsNull(From("*"));
+                Assert.IsNull(From(""));
+                Assert.AreEqual(-5, From("-5"));
+                Assert.AreEqual(-5, From("-7*-5"), "typed after the star");
+                Assert.AreEqual(-5, From("-5*"), "value edited before the star");
+                Assert.ThrowsException<ArgumentOutOfRangeException>(() => From("-7*20"), "range still checked");
+                Assert.IsNull(auto.Converter.ConvertFrom(autoContext, null, "True*"));
+                Assert.AreEqual(false, auto.Converter.ConvertFrom(autoContext, null, "True*False"));
+                Assert.AreEqual(false, auto.Converter.ConvertFrom(autoContext, null, "False"));
+                Assert.AreEqual("-5", exposure.Converter.ConvertToString(exposureContext, -5), "set values show as themselves");
+            }
+            finally
+            {
+                CameraInfoCache.QueryRanges = original;
+                CameraInfoCache.Clear();
+            }
+        }
+
+        [TestMethod]
+        public void UnsetControlsShowBlank_WhenTheCameraIsNotConnected()
+        {
+            var node = new UvcCapture { DeviceName = "NO-SUCH-CAMERA", Registry = new UvcDeviceRegistry(new FixedEnumerator(), new FakeFactory()) };
+            var focus = System.ComponentModel.TypeDescriptor.GetProperties(node)["Focus"]!;
+            Assert.AreEqual("", focus.Converter.ConvertToString(new GridContext { Instance = node, PropertyDescriptor = focus }, null));
         }
 
         sealed class GridContext : System.ComponentModel.ITypeDescriptorContext

@@ -28,7 +28,7 @@ namespace BFC.Bonsai.UVC
     }
 
     /// <summary>
-    /// Opens cameras by serial and makes sure each camera is open in at most one place (one node, one camera).
+    /// Opens cameras and makes sure each camera is open in at most one place (one node, one camera).
     /// </summary>
     public sealed class UvcDeviceRegistry
     {
@@ -51,26 +51,50 @@ namespace BFC.Bonsai.UVC
             this.factory = factory;
         }
 
-        /// <summary>Gets the registry using the system DirectShow enumerator and OpenCV backend.</summary>
+        /// <summary>Gets the registry using Media Foundation to list and open cameras.</summary>
         public static UvcDeviceRegistry Default { get; } =
-            new UvcDeviceRegistry(new DirectShowPnpEnumerator(), new DirectShowCameraBackendFactory());
+            new UvcDeviceRegistry(new MediaFoundationEnumerator(), new MediaFoundationCameraBackendFactory());
+
+        /// <summary>Lists the connected cameras with this registry's enumerator.</summary>
+        public IReadOnlyList<UvcDeviceInfo> Enumerate() => UvcDeviceLocator.List(enumerator);
+
+        (DateTime Read, IReadOnlyList<UvcDeviceInfo> Devices)? recent;
 
         /// <summary>
-        /// Opens the camera with the given serial. Throws if it is not connected, the serial is ambiguous,
-        /// or the camera is already open (each camera belongs to one node).
+        /// Lists the connected cameras, reusing a list read in the last two seconds. For the property grid, which
+        /// redraws every control property often; opening a camera always lists afresh.
         /// </summary>
-        public UvcDeviceLease Acquire(string serial, UvcSettings? settings = null)
+        internal IReadOnlyList<UvcDeviceInfo> EnumerateRecent()
         {
-            var info = UvcDeviceLocator.Find(serial, enumerator);
-            var key = info.Serial.ToUpperInvariant();
+            var cached = recent;
+            if (cached.HasValue && DateTime.UtcNow - cached.Value.Read < TimeSpan.FromSeconds(2)) return cached.Value.Devices;
+            var devices = Enumerate();
+            recent = (DateTime.UtcNow, devices);
+            return devices;
+        }
+
+        /// <summary>
+        /// Opens the camera with the given <see cref="UvcDeviceInfo.DisplayName"/> (empty for the first camera).
+        /// Throws if it is not connected or is already open.
+        /// </summary>
+        public UvcDeviceLease Acquire(string? deviceName, UvcSettings? settings = null) =>
+            Acquire(UvcDeviceLocator.Find(deviceName, Enumerate()), settings);
+
+        /// <summary>
+        /// Opens the given camera. Throws if the camera is already open (each camera belongs to one node).
+        /// </summary>
+        public UvcDeviceLease Acquire(UvcDeviceInfo device, UvcSettings? settings = null)
+        {
+            if (device == null) throw new ArgumentNullException(nameof(device));
+            var key = device.DevicePath.ToUpperInvariant();
 
             lock (gate)
             {
                 if (entries.TryGetValue(key, out var existing) && !existing.Device.IsFaulted)
                     throw new InvalidOperationException(
-                        $"Camera '{info.Serial}' is already in use by another node. Each camera can be opened by one node only.");
+                        $"Camera '{device.DisplayName}' is already in use by another node. Each camera can be opened by one node only.");
 
-                var entry = new Entry(key, new UvcDevice(info, settings ?? new UvcSettings(), factory));
+                var entry = new Entry(key, new UvcDevice(device, settings ?? new UvcSettings(), factory));
                 entries[key] = entry;
                 return Lease(entry);
             }

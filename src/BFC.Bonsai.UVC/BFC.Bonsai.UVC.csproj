@@ -2,8 +2,8 @@
 
   <PropertyGroup>
     <Title>BFC Bonsai UVC</Title>
-    <Description>Bonsai library for USB (UVC) cameras selected by USB serial number, with an ImGui control visualizer.</Description>
-    <PackageTags>Bonsai Rx BFC UVC Webcam Arducam Camera ImGui Visualizers</PackageTags>
+    <Description>Bonsai library for USB video class (UVC) cameras with every standard UVC control as a property, a live ImGui control visualizer, and hooks to select cameras and reach vendor extension units from code.</Description>
+    <PackageTags>Bonsai Rx BFC UVC Webcam USB Camera MediaFoundation ImGui Visualizers</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
     <UseWindowsForms>true</UseWindowsForms>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>

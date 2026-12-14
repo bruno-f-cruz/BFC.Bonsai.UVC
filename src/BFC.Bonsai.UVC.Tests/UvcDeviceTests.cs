@@ -22,16 +22,20 @@ namespace BFC.Bonsai.UVC.Tests
 
         public IReadOnlyList<VideoFormat> Modes { get; set; } = new VideoFormat[0];
 
-        public IplImage? QueryFrame()
+        public UvcDataFrame? QueryFrame()
         {
             if (FailWith != null) throw FailWith;
             Thread.Sleep(2);
-            return new IplImage(new Size(4, 4), IplDepth.U8, 1);
+            return new UvcDataFrame(new IplImage(new Size(4, 4), IplDepth.U8, 1));
         }
 
         public void SetControl(string name, int value, bool auto) => Calls.Enqueue($"set:{name}={value}:{(auto ? "auto" : "manual")}");
         public void ConfigureStream(int? width, int? height, int? frameRate, string? pixelFormat) =>
             Calls.Enqueue($"stream:{width}x{height}@{frameRate}:{pixelFormat}");
+        public readonly Dictionary<(Guid, int), byte[]> ExtensionUnits = new Dictionary<(Guid, int), byte[]>();
+        public byte[] GetExtensionUnitControl(Guid unit, int selector) =>
+            ExtensionUnits.TryGetValue((unit, selector), out var data) ? data : throw new InvalidOperationException("no such control");
+        public void SetExtensionUnitControl(Guid unit, int selector, byte[] data) => ExtensionUnits[(unit, selector)] = data;
         public void Dispose() => Disposed = true;
     }
 
@@ -53,7 +57,7 @@ namespace BFC.Bonsai.UVC.Tests
         readonly string[] serials;
         public FixedEnumerator(params string[] serials) { this.serials = serials; }
         public IReadOnlyList<RawVideoDevice> Enumerate() => serials
-            .Select((s, i) => new RawVideoDevice(i, "path" + i, @"USB\VID_0C45&PID_6366\" + s)).ToList();
+            .Select((s, i) => new RawVideoDevice(i, "path" + i, @"USB\VID_0C45&PID_6366\" + s, s)).ToList();
     }
 
     static class Wait

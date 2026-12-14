@@ -34,21 +34,6 @@ namespace BFC.Bonsai.UVC
     /// </summary>
     internal sealed class ControlsViewModel
     {
-        static readonly (string Name, string? Auto)[] Order =
-        {
-            (SettingNames.Focus, SettingNames.AutoFocus),
-            (SettingNames.Exposure, SettingNames.AutoExposure),
-            (SettingNames.Gain, null),
-            (SettingNames.WhiteBalance, SettingNames.AutoWhiteBalance),
-            (SettingNames.Brightness, null),
-            (SettingNames.Contrast, null),
-            (SettingNames.Hue, null),
-            (SettingNames.Saturation, null),
-            (SettingNames.Sharpness, null),
-            (SettingNames.Gamma, null),
-            (SettingNames.BacklightCompensation, null),
-        };
-
         readonly UvcSettings settings;
         readonly Func<string, ControlRange?> getRange;
 
@@ -67,10 +52,10 @@ namespace BFC.Bonsai.UVC
             get
             {
                 var result = new List<ControlInfo>();
-                foreach (var (name, auto) in Order)
+                foreach (var control in CameraControls.All)
                 {
-                    var range = getRange(name);
-                    if (range != null) result.Add(new ControlInfo(name, range, auto));
+                    var range = getRange(control.Name);
+                    if (range != null) result.Add(new ControlInfo(control.Name, range, control.AutoName));
                 }
                 return result;
             }

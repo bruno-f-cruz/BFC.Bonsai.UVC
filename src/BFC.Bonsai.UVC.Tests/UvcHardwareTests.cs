@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
@@ -6,14 +7,42 @@ using OpenCV.Net;
 namespace BFC.Bonsai.UVC.Tests
 {
     /// <summary>
-    /// Integration tests that need a real UVC camera with a serial. They are inconclusive when none is connected.
+    /// Integration tests that need a real UVC camera. They are inconclusive when none is connected.
     /// </summary>
     [TestClass]
     public class UvcHardwareTests
     {
-        /// <summary>The hardware tests target the Arducam (0C45:6366); other cameras on the PC are ignored.</summary>
-        internal static System.Collections.Generic.IReadOnlyList<UvcDeviceInfo> TestCameras() =>
-            UvcDeviceLocator.List(new DirectShowPnpEnumerator(), new[] { ((ushort)0x0C45, (ushort)0x6366) });
+        /// <summary>Every connected camera: the generic tests run on whichever is first.</summary>
+        internal static System.Collections.Generic.IReadOnlyList<UvcDeviceInfo> AnyCameras() => UvcDeviceLocator.List();
+
+        /// <summary>The Arducam (0C45:6366) only, for tests that rely on its modes and ranges.</summary>
+        internal static System.Collections.Generic.IReadOnlyList<UvcDeviceInfo> Arducams() =>
+            UvcDeviceLocator.List().Where(d => d.Vid == 0x0C45 && d.Pid == 0x6366).ToList();
+
+        /// <summary>
+        /// True when frames half a second apart are identical once streaming settled: no real sensor image is free of
+        /// noise, but a closed privacy shutter (or Windows blocking the camera) shows a fixed placeholder image.
+        /// </summary>
+        static bool IsFrozen(UvcDevice device)
+        {
+            IplImage? latest = null;
+            var sync = new object();
+            using (device.Frames.Subscribe(frame =>
+            {
+                lock (sync) { latest?.Dispose(); latest = frame.Image; }
+            }))
+            {
+                Thread.Sleep(1000);
+                IplImage? earlier;
+                lock (sync) { earlier = latest?.Clone(); }
+                Thread.Sleep(500);
+                lock (sync)
+                {
+                    try { return earlier != null && latest != null && CV.Norm(earlier, latest, NormTypes.L1) == 0; }
+                    finally { earlier?.Dispose(); latest?.Dispose(); latest = null; }
+                }
+            }
+        }
 
         static double MeanAfter(UvcDevice device, int settleMs)
         {
@@ -25,7 +54,7 @@ namespace BFC.Bonsai.UVC.Tests
             {
                 using (frame)
                     lock (sync)
-                        if (collecting) { sum += CV.Avg(frame).Val0; count++; }
+                        if (collecting) { sum += CV.Avg(frame.Image).Val0; count++; }
             }))
             {
                 Thread.Sleep(settleMs);
@@ -40,24 +69,51 @@ namespace BFC.Bonsai.UVC.Tests
         [TestMethod]
         public void RealCamera_StreamsAndBrightnessSettingChangesTheImage()
         {
-            var cameras = UvcHardwareTests.TestCameras();
-            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
+            var cameras = UvcHardwareTests.AnyCameras();
+            if (cameras.Count == 0) Assert.Inconclusive("No camera connected.");
 
             var settings = new UvcSettings();
-            using (var lease = UvcDeviceRegistry.Default.Acquire(cameras[0].Serial, settings))
+            using (var lease = UvcDeviceRegistry.Default.Acquire(cameras[0], settings))
             {
                 var device = lease.Device;
                 for (var i = 0; i < 200 && device.GetRange(SettingNames.Brightness) == null; i++) Thread.Sleep(20);
                 var range = device.GetRange(SettingNames.Brightness);
                 Assert.IsNotNull(range, "camera did not report a brightness range");
+                if (IsFrozen(device)) Assert.Inconclusive("The camera delivers a frozen image (privacy shutter closed, or blocked by Windows).");
 
-                settings.Set(SettingNames.Brightness, range!.Min, ChangeOrigin.Ui);
-                var dark = MeanAfter(device, 1500);
-                settings.Set(SettingNames.Brightness, range.Max, ChangeOrigin.Ui);
-                var bright = MeanAfter(device, 1500);
+                double dark, bright;
+                try
+                {
+                    settings.Set(SettingNames.Brightness, range!.Min, ChangeOrigin.Ui);
+                    dark = MeanAfter(device, 1500);
+                    settings.Set(SettingNames.Brightness, range.Max, ChangeOrigin.Ui);
+                    bright = MeanAfter(device, 1500);
+                }
+                finally
+                {
+                    // UVC cameras keep control values across sessions: leave the camera as it was found.
+                    settings.Set(SettingNames.Brightness, range!.Current ?? range.Default, ChangeOrigin.Ui);
+                    Thread.Sleep(300);
+                }
 
                 Console.WriteLine($"dark={dark:F1} bright={bright:F1}");
                 Assert.IsTrue(bright > dark + 20, $"expected brightness to raise mean pixel value (dark={dark:F1}, bright={bright:F1})");
+            }
+        }
+
+        [TestMethod]
+        public void RealCamera_SelectedBySerialNumberStreams()
+        {
+            var camera = AnyCameras().FirstOrDefault(c => c.SerialNumber != null);
+            if (camera == null) Assert.Inconclusive("No camera with a USB serial number connected.");
+
+            var node = new UvcCapture { SerialNumber = camera!.SerialNumber, DeviceName = camera.Name };
+            var frames = 0;
+            using (node.Generate().Subscribe(f => { Interlocked.Increment(ref frames); f.Dispose(); }))
+            {
+                for (var i = 0; i < 500 && Volatile.Read(ref frames) == 0; i++) Thread.Sleep(20);
+                Assert.IsTrue(frames > 0, "no frames");
+                Assert.AreEqual(camera.DevicePath, node.Device!.Info.DevicePath);
             }
         }
 
@@ -66,12 +122,12 @@ namespace BFC.Bonsai.UVC.Tests
         [TestMethod]
         public void RealCamera_SwitchingFormatAtTheSameSizeTakesEffect()
         {
-            var cameras = UvcHardwareTests.TestCameras();
-            if (cameras.Count == 0) Assert.Inconclusive("No UVC camera with a serial connected.");
+            var cameras = UvcHardwareTests.Arducams();
+            if (cameras.Count == 0) Assert.Inconclusive("No Arducam connected.");
 
-            var node = new UvcCapture { SerialNumber = cameras[0].Serial, Mode = "MJPG 640x480 @ 30 fps" };
+            var node = new UvcCapture { DeviceName = cameras[0].DisplayName, Mode = "MJPG 640x480 @ 30 fps" };
             var size = "";
-            using (node.Generate().Subscribe(f => { size = $"{f.Width}x{f.Height}"; f.Dispose(); }))
+            using (node.Generate().Subscribe(f => { size = $"{f.Image.Width}x{f.Image.Height}"; f.Dispose(); }))
             {
                 Thread.Sleep(8000);
                 var fps = node.Device!.MeasuredFrameRate;

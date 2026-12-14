@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using OpenCV.Net;
 
 namespace BFC.Bonsai.UVC
 {
@@ -55,14 +54,29 @@ namespace BFC.Bonsai.UVC
         /// <summary>Gets the stream modes the camera reports; empty when unknown (nothing is then validated).</summary>
         IReadOnlyList<VideoFormat> Modes { get; }
 
-        /// <summary>Blocks until the next frame is available; returns null if no frame could be read.</summary>
-        IplImage? QueryFrame();
+        /// <summary>
+        /// Blocks until the next frame is available; returns null if no frame could be read. The caller owns the
+        /// returned frame, so its image must not be reused by the backend.
+        /// </summary>
+        UvcDataFrame? QueryFrame();
 
         /// <summary>Sets a control. When <paramref name="auto"/> is true the camera controls the value itself.</summary>
         void SetControl(string name, int value, bool auto);
 
         /// <summary>Reconfigures the capture stream; null arguments keep the camera default.</summary>
         void ConfigureStream(int? width, int? height, int? frameRate, string? pixelFormat);
+
+        /// <summary>
+        /// Reads a control of a vendor extension unit (UVC XU), identified by the unit's GUID and the control selector
+        /// (1-based, as in the vendor's documentation). Returns the raw bytes the camera reports.
+        /// </summary>
+        byte[] GetExtensionUnitControl(Guid unit, int selector);
+
+        /// <summary>
+        /// Writes a control of a vendor extension unit (UVC XU). <paramref name="data"/> must have the length the
+        /// camera expects for the control (read it first with <see cref="GetExtensionUnitControl"/> to learn it).
+        /// </summary>
+        void SetExtensionUnitControl(Guid unit, int selector, byte[] data);
     }
 
     /// <summary>
