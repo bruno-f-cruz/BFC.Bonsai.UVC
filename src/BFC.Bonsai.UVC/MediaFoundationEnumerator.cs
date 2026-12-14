@@ -1,25 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 
 namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// Enumerates DirectShow video input devices and resolves the PnP instance id of their owning USB device.
+    /// Enumerates the video capture devices Media Foundation offers and resolves the PnP instance id of their
+    /// owning USB device.
     /// </summary>
-    public sealed class DirectShowPnpEnumerator : IDeviceEnumerator
+    public sealed class MediaFoundationEnumerator : IDeviceEnumerator
     {
-        static readonly Guid SystemDeviceEnum = new Guid("62BE5D10-60EB-11d0-BD3B-00A0C911CE86");
-        static readonly Guid VideoInputDeviceCategory = new Guid("860BB310-5D01-11d0-BD3B-00A0C911CE86");
-
-        [ComImport, Guid("29840822-5B84-11D0-BD3B-00A0C911CE86"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface ICreateDevEnum
-        {
-            [PreserveSig] int CreateClassEnumerator(ref Guid clsidDeviceClass, out IEnumMoniker? enumMoniker, int flags);
-        }
-
         [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
         static extern int CM_Locate_DevNodeW(out int devInst, string deviceId, int flags);
 
@@ -33,28 +24,50 @@ namespace BFC.Bonsai.UVC
         public IReadOnlyList<RawVideoDevice> Enumerate()
         {
             var result = new List<RawVideoDevice>();
-            var enumerator = (ICreateDevEnum)Activator.CreateInstance(Type.GetTypeFromCLSID(SystemDeviceEnum))!;
-            var category = VideoInputDeviceCategory;
-            // S_FALSE (1) with a null enumerator means the category is empty.
-            if (enumerator.CreateClassEnumerator(ref category, out var monikers, 0) != 0 || monikers == null)
-                return result;
-
-            var buffer = new IMoniker[1];
-            var index = 0;
-            while (monikers.Next(1, buffer, IntPtr.Zero) == 0)
+            MF.Check(MF.MFStartup(MF.Version, 0));
+            try
             {
-                string path;
-                try { buffer[0].GetDisplayName(null, null, out path); }
-                finally { Marshal.ReleaseComObject(buffer[0]); }
-                result.Add(new RawVideoDevice(index++, path, ResolveUsbDeviceInstanceId(path)));
+                MF.Check(MF.MFCreateAttributes(out var filter, 1));
+                var typeKey = MF.DEVSOURCE_ATTRIBUTE_SOURCE_TYPE;
+                var vidcap = MF.DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID;
+                MF.Check(filter.SetGUID(ref typeKey, ref vidcap));
+                MF.Check(MF.MFEnumDeviceSources(filter, out var array, out var count));
+                Marshal.ReleaseComObject(filter);
+                try
+                {
+                    for (var i = 0; i < count; i++)
+                    {
+                        var pointer = Marshal.ReadIntPtr(array, i * IntPtr.Size);
+                        var activate = Marshal.GetObjectForIUnknown(pointer);
+                        Marshal.Release(pointer);
+                        try
+                        {
+                            var link = MF.GetString(activate, MF.DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK);
+                            if (link == null) continue;
+                            var name = MF.GetString(activate, MF.DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME);
+                            result.Add(new RawVideoDevice(result.Count, link, ResolveUsbDeviceInstanceId(link), name));
+                        }
+                        finally
+                        {
+                            Marshal.ReleaseComObject(activate);
+                        }
+                    }
+                }
+                finally
+                {
+                    MF.CoTaskMemFree(array);
+                }
             }
-            Marshal.ReleaseComObject(monikers);
+            finally
+            {
+                MF.MFShutdown();
+            }
             return result;
         }
 
         /// <summary>
-        /// Converts a DirectShow moniker string such as
-        /// @device:pnp:\\?\usb#vid_0c45&amp;pid_6366&amp;mi_00#7&amp;183af011&amp;0&amp;0000#{guid}\global
+        /// Converts a device symbolic link such as
+        /// \\?\usb#vid_0c45&amp;pid_6366&amp;mi_00#7&amp;183af011&amp;0&amp;0000#{guid}\global
         /// to the PnP instance id USB\VID_0C45&amp;PID_6366&amp;MI_00\7&amp;183AF011&amp;0&amp;0000.
         /// </summary>
         internal static string? PathToInstanceId(string devicePath)

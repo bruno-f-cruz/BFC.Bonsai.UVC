@@ -13,8 +13,6 @@ using Hexa.NET.ImGui;
 using OpenCV.Net;
 using OpenTK.Graphics.OpenGL4;
 
-[assembly: TypeVisualizer(typeof(UvcCaptureVisualizer), Target = typeof(UvcCapture))]
-
 namespace BFC.Bonsai.UVC
 {
     /// <summary>
@@ -71,7 +69,7 @@ namespace BFC.Bonsai.UVC
         /// <inheritdoc/>
         public override void Show(object value)
         {
-            var image = (IplImage)value;
+            var image = value is UvcDataFrame frame ? frame.Image : (IplImage)value;
             lock (frameGate)
             {
                 pendingFrame?.Dispose();
@@ -193,7 +191,9 @@ namespace BFC.Bonsai.UVC
         void DrawControls(ControlsViewModel model)
         {
             var device = node?.Device;
-            ImGui.Text(device != null ? $"Camera {device.Info.Serial}" : "Camera not open");
+            ImGui.TextWrapped(device == null ? "Camera not open"
+                : device.Info.SerialNumber != null ? $"{device.Info.DisplayName} (SN {device.Info.SerialNumber})"
+                : device.Info.DisplayName);
             DrawMode();
             DrawStreamStatus();
             if (ImGui.Button("Reset all")) model.ResetAll();

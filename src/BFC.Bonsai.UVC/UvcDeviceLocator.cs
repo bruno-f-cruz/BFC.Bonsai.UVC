@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace BFC.Bonsai.UVC
 {
     /// <summary>
-    /// Finds USB (UVC) cameras by the USB serial number burned into them.
+    /// Lists connected video capture devices and finds one by name.
     /// </summary>
     public static class UvcDeviceLocator
     {
@@ -18,62 +18,93 @@ namespace BFC.Bonsai.UVC
         static readonly Regex GeneratedId = new Regex(
             @"^[0-9A-F]+&[0-9A-F]+&\d+&\w+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        /// <summary>Lists connected USB cameras with a real serial using the system enumerator.</summary>
-        public static IReadOnlyList<UvcDeviceInfo> List() => List(new DirectShowPnpEnumerator());
+        /// <summary>Lists connected cameras using the system enumerator.</summary>
+        public static IReadOnlyList<UvcDeviceInfo> List() => List(new MediaFoundationEnumerator());
 
-        /// <summary>Finds a camera by serial using the system enumerator.</summary>
-        public static UvcDeviceInfo Find(string serial) => Find(serial, new DirectShowPnpEnumerator());
+        /// <summary>Finds a connected camera by <see cref="UvcDeviceInfo.DisplayName"/> using the system enumerator.</summary>
+        public static UvcDeviceInfo Find(string? deviceName) => Find(deviceName, List());
 
         /// <summary>
-        /// Lists connected USB cameras that expose a real USB serial number, optionally restricted to the given
-        /// VID:PID pairs (null allows every vendor).
+        /// Lists every video input device in the order Windows lists them. Cameras that share a friendly name get a
+        /// numbered <see cref="UvcDeviceInfo.DisplayName"/>; USB cameras also report their vendor, product and serial.
         /// </summary>
-        public static IReadOnlyList<UvcDeviceInfo> List(
-            IDeviceEnumerator enumerator,
-            IEnumerable<(ushort Vid, ushort Pid)>? allowList = null)
+        public static IReadOnlyList<UvcDeviceInfo> List(IDeviceEnumerator enumerator)
         {
-            var allowed = allowList?.ToList();
             var result = new List<UvcDeviceInfo>();
+            var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var device in enumerator.Enumerate())
             {
-                if (device.UsbDeviceInstanceId == null) continue;
-                var match = UsbInstanceId.Match(device.UsbDeviceInstanceId);
-                if (!match.Success) continue;
+                ushort vid = 0, pid = 0;
+                string? serial = null;
+                var match = device.UsbDeviceInstanceId == null ? null : UsbInstanceId.Match(device.UsbDeviceInstanceId);
+                if (match != null && match.Success)
+                {
+                    vid = Convert.ToUInt16(match.Groups["vid"].Value, 16);
+                    pid = Convert.ToUInt16(match.Groups["pid"].Value, 16);
+                    var tail = match.Groups["serial"].Value;
+                    if (!GeneratedId.IsMatch(tail)) serial = tail;
+                }
 
-                var vid = Convert.ToUInt16(match.Groups["vid"].Value, 16);
-                var pid = Convert.ToUInt16(match.Groups["pid"].Value, 16);
-                if (allowed != null && !allowed.Contains((vid, pid))) continue;
+                var name = string.IsNullOrWhiteSpace(device.FriendlyName) ? "Video device " + device.Index : device.FriendlyName!.Trim();
+                seen.TryGetValue(name, out var count);
+                seen[name] = ++count;
+                var displayName = count == 1 ? name : name + " #" + count;
 
-                var serial = match.Groups["serial"].Value;
-                if (GeneratedId.IsMatch(serial)) continue;
-
-                result.Add(new UvcDeviceInfo(serial, device.Index, device.DevicePath, vid, pid));
+                result.Add(new UvcDeviceInfo(name, displayName, device.Index, device.DevicePath, device.UsbDeviceInstanceId, serial, vid, pid));
             }
             return result;
         }
 
         /// <summary>
-        /// Finds the single camera with the given serial (case-insensitive, exact).
-        /// Throws if the serial is empty, matches no camera, or matches more than one.
+        /// Selects a camera by serial number and/or name (both case-insensitive):
+        /// <list type="bullet">
+        /// <item>neither set: the first camera;</item>
+        /// <item>only <paramref name="deviceName"/>: as <see cref="Find(string, IReadOnlyList{UvcDeviceInfo})"/>;</item>
+        /// <item><paramref name="serialNumber"/> set: the one camera with that serial; when <paramref name="deviceName"/>
+        /// is also set, the camera's <see cref="UvcDeviceInfo.Name"/> (or display name) must match it.</item>
+        /// </list>
+        /// Throws when no camera matches, when several share the serial, or when the name check fails.
         /// </summary>
-        public static UvcDeviceInfo Find(
-            string serial,
-            IDeviceEnumerator enumerator,
-            IEnumerable<(ushort Vid, ushort Pid)>? allowList = null)
+        public static UvcDeviceInfo Select(string? deviceName, string? serialNumber, IReadOnlyList<UvcDeviceInfo> devices)
         {
-            if (string.IsNullOrWhiteSpace(serial))
-                throw new ArgumentException("A camera serial number must be specified.", nameof(serial));
+            if (string.IsNullOrWhiteSpace(serialNumber))
+                return Find(deviceName, devices);
 
-            var matches = List(enumerator, allowList)
-                .Where(d => string.Equals(d.Serial, serial, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
+            var serial = serialNumber!.Trim();
+            var matches = devices.Where(d => string.Equals(d.SerialNumber, serial, StringComparison.OrdinalIgnoreCase)).ToList();
             if (matches.Count == 0)
                 throw new InvalidOperationException($"No camera with serial number '{serial}' is connected.");
             if (matches.Count > 1)
                 throw new InvalidOperationException(
-                    $"{matches.Count} cameras share serial number '{serial}'. Burn a unique serial into each camera.");
-            return matches[0];
+                    $"{matches.Count} cameras share serial number '{serial}', so it cannot tell them apart. Select them by DeviceName, or give each a unique serial.");
+
+            var device = matches[0];
+            if (!string.IsNullOrWhiteSpace(deviceName))
+            {
+                var name = deviceName!.Trim();
+                if (!string.Equals(device.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(device.DisplayName, name, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"The camera with serial number '{serial}' is '{device.Name}', not '{name}'.");
+            }
+            return device;
+        }
+
+        /// <summary>
+        /// Finds the camera whose <see cref="UvcDeviceInfo.DisplayName"/> matches (case-insensitive). An empty name
+        /// selects the first camera. Throws when no camera matches.
+        /// </summary>
+        public static UvcDeviceInfo Find(string? deviceName, IReadOnlyList<UvcDeviceInfo> devices)
+        {
+            if (devices.Count == 0)
+                throw new InvalidOperationException("No camera is connected.");
+            if (string.IsNullOrWhiteSpace(deviceName))
+                return devices[0];
+
+            var match = devices.FirstOrDefault(d => string.Equals(d.DisplayName, deviceName!.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (match == null)
+                throw new InvalidOperationException(
+                    $"No camera named '{deviceName}' is connected. Connected: {string.Join(", ", devices.Select(d => d.DisplayName))}.");
+            return match;
         }
     }
 }

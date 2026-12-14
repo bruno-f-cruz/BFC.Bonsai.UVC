@@ -73,6 +73,23 @@ namespace BFC.Bonsai.UVC
             return $"Mode {(pixelFormat ?? "")} {Size(width.Value, height.Value)} is not offered by the camera. Supported{with}: {string.Join(", ", sizes)}.";
         }
 
+        /// <summary>
+        /// Returns why the requested frame rate is outside what the matching mode reports, or null when it is inside
+        /// (or when nothing can be checked).
+        /// </summary>
+        public static string? CheckRate(IReadOnlyList<VideoFormat> modes, int? width, int? height, string? pixelFormat, int? frameRate)
+        {
+            if (!frameRate.HasValue || !width.HasValue || !height.HasValue) return null;
+            var mode = Find(modes, width, height, pixelFormat);
+            if (mode == null || mode.MaxFrameRate <= 0) return null;
+            if (frameRate.Value >= mode.MinFrameRate - 0.5 && frameRate.Value <= mode.MaxFrameRate + 0.5) return null;
+
+            var rates = mode.MinFrameRate < mode.MaxFrameRate - 0.5
+                ? $"{mode.MinFrameRate:0.#} to {mode.MaxFrameRate:0.#} fps"
+                : $"{mode.MaxFrameRate:0.#} fps only";
+            return $"Mode {mode.PixelFormat} {Size(mode.Width, mode.Height)} runs at {rates}, not {frameRate.Value} fps.";
+        }
+
         /// <summary>Returns the best matching mode, or null if none matches.</summary>
         public static VideoFormat? Find(IReadOnlyList<VideoFormat> modes, int? width, int? height, string? pixelFormat) =>
             modes.Where(m => (pixelFormat == null || Same(m.PixelFormat, pixelFormat))

@@ -20,7 +20,7 @@ namespace BFC.Bonsai.UVC
 
     /// <summary>
     /// Names of all camera settings held by <see cref="UvcSettings"/>.
-    /// Control values are raw DirectShow units; <c>null</c> means "leave the camera value untouched".
+    /// Control values are raw UVC units; <c>null</c> means "leave the camera value untouched".
     /// </summary>
     public static class SettingNames
     {
@@ -52,6 +52,20 @@ namespace BFC.Bonsai.UVC
         public const string Gamma = nameof(Gamma);
         /// <summary>Backlight compensation (int).</summary>
         public const string BacklightCompensation = nameof(BacklightCompensation);
+        /// <summary>Iris (aperture) value (int).</summary>
+        public const string Iris = nameof(Iris);
+        /// <summary>Power line frequency for anti-flicker: 0 disabled, 1 is 50 Hz, 2 is 60 Hz, 3 automatic (int).</summary>
+        public const string PowerLineFrequency = nameof(PowerLineFrequency);
+        /// <summary>Color enable: 0 is monochrome, 1 is color (int).</summary>
+        public const string ColorEnable = nameof(ColorEnable);
+        /// <summary>Optical or digital zoom (int).</summary>
+        public const string Zoom = nameof(Zoom);
+        /// <summary>Pan (int).</summary>
+        public const string Pan = nameof(Pan);
+        /// <summary>Tilt (int).</summary>
+        public const string Tilt = nameof(Tilt);
+        /// <summary>Roll (int).</summary>
+        public const string Roll = nameof(Roll);
         /// <summary>Frame width in pixels (int).</summary>
         public const string Width = nameof(Width);
         /// <summary>Frame height in pixels (int).</summary>
@@ -90,27 +104,23 @@ namespace BFC.Bonsai.UVC
     /// </summary>
     public sealed class UvcSettings
     {
-        static readonly Dictionary<string, Type> ValueTypes = new Dictionary<string, Type>
+        static readonly Dictionary<string, Type> ValueTypes = BuildValueTypes();
+
+        static Dictionary<string, Type> BuildValueTypes()
         {
-            [SettingNames.Focus] = typeof(int),
-            [SettingNames.AutoFocus] = typeof(bool),
-            [SettingNames.Exposure] = typeof(int),
-            [SettingNames.AutoExposure] = typeof(bool),
-            [SettingNames.Gain] = typeof(int),
-            [SettingNames.WhiteBalance] = typeof(int),
-            [SettingNames.AutoWhiteBalance] = typeof(bool),
-            [SettingNames.Brightness] = typeof(int),
-            [SettingNames.Contrast] = typeof(int),
-            [SettingNames.Hue] = typeof(int),
-            [SettingNames.Saturation] = typeof(int),
-            [SettingNames.Sharpness] = typeof(int),
-            [SettingNames.Gamma] = typeof(int),
-            [SettingNames.BacklightCompensation] = typeof(int),
-            [SettingNames.Width] = typeof(int),
-            [SettingNames.Height] = typeof(int),
-            [SettingNames.FrameRate] = typeof(int),
-            [SettingNames.PixelFormat] = typeof(string),
-        };
+            // Every control in the table is an int with an optional bool auto flag; the stream settings follow.
+            var types = new Dictionary<string, Type>();
+            foreach (var control in CameraControls.All)
+            {
+                types[control.Name] = typeof(int);
+                if (control.AutoName != null) types[control.AutoName] = typeof(bool);
+            }
+            types[SettingNames.Width] = typeof(int);
+            types[SettingNames.Height] = typeof(int);
+            types[SettingNames.FrameRate] = typeof(int);
+            types[SettingNames.PixelFormat] = typeof(string);
+            return types;
+        }
 
         readonly object gate = new object();
         readonly Dictionary<string, object?> values = new Dictionary<string, object?>();

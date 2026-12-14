@@ -12,14 +12,14 @@ using OpenCV.Net;
 namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
-    public class UvcSerialConverterTests
+    public class UvcDeviceNameConverterTests
     {
-        static UvcDeviceInfo Info(string serial) => UvcDeviceLocator.List(new FixedEnumerator(serial))[0];
+        static UvcDeviceInfo Info(string name) => UvcDeviceLocator.List(new FixedEnumerator(name))[0];
 
         [TestMethod]
-        public void StandardValues_ListConnectedSerials()
+        public void StandardValues_ListConnectedCameraNames()
         {
-            var converter = new UvcSerialConverter(() => new[] { Info("SN0001"), Info("SN0002") });
+            var converter = new UvcDeviceNameConverter(() => new[] { Info("SN0001"), Info("SN0002") });
 
             var values = converter.GetStandardValues(null)!.Cast<string>().ToList();
 
@@ -28,22 +28,32 @@ namespace BFC.Bonsai.UVC.Tests
         }
 
         [TestMethod]
+        public void SerialDropDown_ListsOnlyCamerasThatReportASerial()
+        {
+            var devices = UvcDeviceLocator.List(new ListEnumerator(
+                new RawVideoDevice(0, "p0", @"USB\VID_174F&PID_11A8\5&2A8A0D0F&0&3", "Integrated Camera"),
+                new RawVideoDevice(1, "p1", @"USB\VID_0C45&PID_6366\SN0001", "Arducam USB Camera")));
+            var values = new UvcSerialNumberConverter(() => devices).GetStandardValues(null)!.Cast<string>().ToList();
+            CollectionAssert.AreEqual(new[] { "SN0001" }, values);
+        }
+
+        [TestMethod]
         public void StandardValues_AreNotExclusiveSoWorkflowsCanNameAnUnpluggedCamera()
         {
-            Assert.IsFalse(new UvcSerialConverter(() => new UvcDeviceInfo[0]).GetStandardValuesExclusive(null));
+            Assert.IsFalse(new UvcDeviceNameConverter(() => new UvcDeviceInfo[0]).GetStandardValuesExclusive(null));
         }
 
         [TestMethod]
         public void StandardValues_EmptyWhenNoCamerasConnected()
         {
-            var converter = new UvcSerialConverter(() => new UvcDeviceInfo[0]);
+            var converter = new UvcDeviceNameConverter(() => new UvcDeviceInfo[0]);
             Assert.AreEqual(0, converter.GetStandardValues(null)!.Count);
         }
 
         [TestMethod]
         public void StandardValues_EmptyAndNoExceptionWhenEnumerationFails()
         {
-            var converter = new UvcSerialConverter(() => throw new InvalidOperationException("COM exploded"));
+            var converter = new UvcDeviceNameConverter(() => throw new InvalidOperationException("COM exploded"));
             Assert.AreEqual(0, converter.GetStandardValues(null)!.Count);
         }
     }
@@ -53,7 +63,7 @@ namespace BFC.Bonsai.UVC.Tests
     {
         static UvcCapture NewNode(FakeFactory factory) => new UvcCapture
         {
-            SerialNumber = "SN0001",
+            DeviceName = "SN0001",
             Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory),
         };
 
@@ -104,13 +114,14 @@ namespace BFC.Bonsai.UVC.Tests
         public void Xml_RoundTripsPropertiesAndHidesInternals()
         {
             var serializer = new XmlSerializer(typeof(UvcCapture));
-            var node = new UvcCapture { SerialNumber = "SN0001", Focus = 5, AutoExposure = true };
+            var node = new UvcCapture { DeviceName = "SN0001", SerialNumber = "ABC", Focus = 5, AutoExposure = true };
 
             string xml;
             using (var writer = new StringWriter()) { serializer.Serialize(writer, node); xml = writer.ToString(); }
             var copy = (UvcCapture)serializer.Deserialize(new StringReader(xml))!;
 
-            Assert.AreEqual("SN0001", copy.SerialNumber);
+            Assert.AreEqual("SN0001", copy.DeviceName);
+            Assert.AreEqual("ABC", copy.SerialNumber);
             Assert.AreEqual(5, copy.Focus);
             Assert.AreEqual(true, copy.AutoExposure);
             Assert.IsNull(copy.Gain);
@@ -120,19 +131,40 @@ namespace BFC.Bonsai.UVC.Tests
         }
 
         [TestMethod]
-        public void Generate_WithEmptySerialErrors()
+        public void Generate_SelectsBySerialNumber_AsMappedByWorkflows()
         {
-            Exception? error = null;
-            new UvcCapture().Generate().Subscribe(_ => { }, e => error = e);
-            Assert.IsInstanceOfType(error, typeof(ArgumentException));
+            var node = new UvcCapture { SerialNumber = "SN0002", Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001", "SN0002"), new FakeFactory()) };
+            using (node.Generate().Subscribe(f => f.Dispose()))
+                Assert.AreEqual("SN0002", node.Device!.Info.SerialNumber);
         }
 
         [TestMethod]
-        public void Generate_ForMissingCameraErrorsNamingTheSerial()
+        public void Generate_WithNoCameraConnectedErrors()
+        {
+            Exception? error = null;
+            var node = new UvcCapture { Registry = new UvcDeviceRegistry(new FixedEnumerator(), new FakeFactory()) };
+            node.Generate().Subscribe(_ => { }, e => error = e);
+            Assert.IsInstanceOfType(error, typeof(InvalidOperationException));
+        }
+
+        [TestMethod]
+        public void Generate_WithEmptyDeviceNameOpensTheFirstCamera()
+        {
+            var factory = new FakeFactory();
+            var node = new UvcCapture { Registry = new UvcDeviceRegistry(new FixedEnumerator("CamA", "CamB"), factory) };
+            using (node.Generate().Subscribe(f => f.Dispose()))
+            {
+                Wait.Until(() => node.Device != null, "open");
+                Assert.AreEqual("CamA", node.Device!.Info.DisplayName);
+            }
+        }
+
+        [TestMethod]
+        public void Generate_ForMissingCameraErrorsNamingTheCamera()
         {
             var node = new UvcCapture
             {
-                SerialNumber = "NOPE",
+                DeviceName = "NOPE",
                 Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()),
             };
             Exception? error = null;

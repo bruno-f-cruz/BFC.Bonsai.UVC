@@ -16,46 +16,56 @@ namespace BFC.Bonsai.UVC.Tests
         }
 
         static RawVideoDevice Integrated(int index) =>
-            new RawVideoDevice(index, @"@device:pnp:\\?\usb#vid_174f&pid_11a8&mi_00#7&20e0e622&0&0000#{guid}\global", @"USB\VID_174F&PID_11A8\5&2A8A0D0F&0&3");
+            new RawVideoDevice(index, @"\\?\usb#vid_174f&pid_11a8&mi_00#7&20e0e622&0&0000#{guid}\global", @"USB\VID_174F&PID_11A8\5&2A8A0D0F&0&3", "Integrated Camera");
 
         static RawVideoDevice Arducam(int index, string serial) =>
-            new RawVideoDevice(index, @"@device:pnp:\\?\usb#vid_0c45&pid_6366&mi_00#7&183af011&0&0000#{guid}\global", @"USB\VID_0C45&PID_6366\" + serial);
+            new RawVideoDevice(index, @"\\?\usb#vid_0c45&pid_6366&mi_00#7&183af011&0&000" + index + @"#{guid}\global", @"USB\VID_0C45&PID_6366\" + serial, "Arducam USB Camera");
+
+        static RawVideoDevice Other(int index, string serial) =>
+            new RawVideoDevice(index, @"\\?\usb#vid_046d&pid_0825&mi_00#7&1&0&0000#{guid}\global", @"USB\VID_046D&PID_0825\" + serial, "Logitech Webcam");
 
         [TestMethod]
-        public void List_ReturnsArducamWithSerialAndDirectShowIndex()
+        public void List_ReturnsEveryCameraWithNameIndexAndUsbIds()
         {
             var result = UvcDeviceLocator.List(new FakeEnumerator(Integrated(0), Arducam(1, "SN0001")));
 
+            Assert.AreEqual(2, result.Count);
+            Assert.AreEqual("Integrated Camera", result[0].DisplayName);
+            Assert.IsNull(result[0].SerialNumber, "Windows-generated ids are not serial numbers");
+            Assert.AreEqual((ushort)0x174F, result[0].Vid);
+
+            Assert.AreEqual("Arducam USB Camera", result[1].DisplayName);
+            Assert.AreEqual("SN0001", result[1].SerialNumber);
+            Assert.AreEqual(1, result[1].Index);
+            Assert.AreEqual((ushort)0x0C45, result[1].Vid);
+            Assert.AreEqual((ushort)0x6366, result[1].Pid);
+        }
+
+        [TestMethod]
+        public void List_NumbersCamerasThatShareAName()
+        {
+            var result = UvcDeviceLocator.List(new FakeEnumerator(Arducam(0, "SN0001"), Other(1, "X"), Arducam(2, "SN0002"), Arducam(3, "SN0003")));
+            CollectionAssert.AreEqual(
+                new[] { "Arducam USB Camera", "Logitech Webcam", "Arducam USB Camera #2", "Arducam USB Camera #3" },
+                result.Select(d => d.DisplayName).ToArray());
+            Assert.IsTrue(result.All(d => d.Name != null && !d.Name.Contains("#")));
+        }
+
+        [TestMethod]
+        public void List_IncludesNonUsbDevicesWithoutIds()
+        {
+            var result = UvcDeviceLocator.List(new FakeEnumerator(new RawVideoDevice(0, "path", null, "Virtual Camera")));
             Assert.AreEqual(1, result.Count);
-            Assert.AreEqual("SN0001", result[0].Serial);
-            Assert.AreEqual(1, result[0].DirectShowIndex);
-            Assert.AreEqual((ushort)0x0C45, result[0].Vid);
-            Assert.AreEqual((ushort)0x6366, result[0].Pid);
+            Assert.AreEqual("Virtual Camera", result[0].DisplayName);
+            Assert.IsNull(result[0].SerialNumber);
+            Assert.AreEqual((ushort)0, result[0].Vid);
         }
 
         [TestMethod]
-        public void List_IncludesAnyVendorWithARealSerial_ByDefault()
+        public void List_NamesDevicesWithoutAFriendlyNameByIndex()
         {
-            var result = UvcDeviceLocator.List(new FakeEnumerator(Integrated(0), Other(1, "ABC123"), Arducam(2, "SN0001")));
-            CollectionAssert.AreEqual(new[] { "ABC123", "SN0001" }, result.Select(d => d.Serial).ToArray(),
-                "integrated camera has a Windows-generated id so is skipped");
-        }
-
-        [TestMethod]
-        public void List_HonorsCustomAllowList()
-        {
-            var result = UvcDeviceLocator.List(new FakeEnumerator(Other(0, "ABC123"), Arducam(1, "SN0001")), new[] { ((ushort)0x0C45, (ushort)0x6366) });
-            CollectionAssert.AreEqual(new[] { "SN0001" }, result.Select(d => d.Serial).ToArray());
-        }
-
-        static RawVideoDevice Other(int index, string serial) =>
-            new RawVideoDevice(index, @"@device:pnp:\\?\usb#vid_046d&pid_0825&mi_00#7&1&0&0000#{guid}\global", @"USB\VID_046D&PID_0825\" + serial);
-
-        [TestMethod]
-        public void List_SkipsDevicesWithoutRealSerial()
-        {
-            var noSerial = new RawVideoDevice(2, "path", @"USB\VID_0C45&PID_6366\6&1A2B3C4D&0&1");
-            Assert.AreEqual(0, UvcDeviceLocator.List(new FakeEnumerator(noSerial)).Count);
+            var result = UvcDeviceLocator.List(new FakeEnumerator(new RawVideoDevice(4, "path", null)));
+            Assert.AreEqual("Video device 4", result[0].DisplayName);
         }
 
         [TestMethod]
@@ -65,50 +75,69 @@ namespace BFC.Bonsai.UVC.Tests
         }
 
         [TestMethod]
-        public void List_HandlesNullParentInstanceId()
-        {
-            var orphan = new RawVideoDevice(0, "path", null);
-            Assert.AreEqual(0, UvcDeviceLocator.List(new FakeEnumerator(orphan)).Count);
-        }
-
-        [TestMethod]
         public void Find_IsCaseInsensitiveAndExact()
         {
-            var e = new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0002"));
-            Assert.AreEqual(0, UvcDeviceLocator.Find("sn0001", e).DirectShowIndex);
-            Assert.AreEqual(1, UvcDeviceLocator.Find("SN0002", e).DirectShowIndex);
-            Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Find("SN000", e));
+            var devices = UvcDeviceLocator.List(new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0002")));
+            Assert.AreEqual(0, UvcDeviceLocator.Find("arducam usb camera", devices).Index);
+            Assert.AreEqual(1, UvcDeviceLocator.Find("Arducam USB Camera #2", devices).Index);
+            Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Find("Arducam", devices));
         }
 
         [TestMethod]
-        public void Find_ThrowsNamingSerialWhenNoMatch()
+        public void Find_EmptyNameSelectsTheFirstCamera()
         {
-            var ex = Assert.ThrowsException<InvalidOperationException>(
-                () => UvcDeviceLocator.Find("NOPE", new FakeEnumerator(Arducam(0, "SN0001"))));
+            var devices = UvcDeviceLocator.List(new FakeEnumerator(Integrated(0), Arducam(1, "SN0001")));
+            Assert.AreEqual(0, UvcDeviceLocator.Find("", devices).Index);
+            Assert.AreEqual(0, UvcDeviceLocator.Find(null, devices).Index);
+        }
+
+        [TestMethod]
+        public void Find_ThrowsNamingTheCameraAndListingConnectedOnes()
+        {
+            var devices = UvcDeviceLocator.List(new FakeEnumerator(Arducam(0, "SN0001")));
+            var ex = Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Find("NOPE", devices));
             StringAssert.Contains(ex.Message, "NOPE");
+            StringAssert.Contains(ex.Message, "Arducam USB Camera");
         }
 
         [TestMethod]
-        public void Find_ThrowsNamingSerialAndCountWhenDuplicated()
+        public void Select_WithNeitherSet_OpensTheFirstCamera_AndWithOnlyANameMatchesIt()
         {
-            var e = new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0001"));
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Find("SN0001", e));
-            StringAssert.Contains(ex.Message, "SN0001");
-            StringAssert.Contains(ex.Message, "2");
+            var devices = UvcDeviceLocator.List(new FakeEnumerator(Integrated(0), Arducam(1, "SN0001"), Arducam(2, "SN0002")));
+            Assert.AreEqual(0, UvcDeviceLocator.Select(null, "", devices).Index);
+            Assert.AreEqual(2, UvcDeviceLocator.Select("Arducam USB Camera #2", null, devices).Index);
         }
 
         [TestMethod]
-        public void Find_ThrowsOnEmptySerial()
+        public void Select_BySerialFindsTheCameraWhateverItsPosition()
         {
-            Assert.ThrowsException<ArgumentException>(() => UvcDeviceLocator.Find("", new FakeEnumerator()));
-            Assert.ThrowsException<ArgumentException>(() => UvcDeviceLocator.Find(null, new FakeEnumerator()));
+            var devices = UvcDeviceLocator.List(new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0002")));
+            Assert.AreEqual(1, UvcDeviceLocator.Select(null, " sn0002 ", devices).Index);
         }
 
         [TestMethod]
-        public void Find_MatchesSerialWithSpecialCharacters()
+        public void Select_BySerialThrowsWhenMissingOrShared()
         {
-            var e = new FakeEnumerator(Arducam(0, "AB 12-x"));
-            Assert.AreEqual(0, UvcDeviceLocator.Find("ab 12-X", e).DirectShowIndex);
+            var devices = UvcDeviceLocator.List(new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0001"), Integrated(2)));
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Select(null, "NOPE", devices)).Message, "NOPE");
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Select(null, "SN0001", devices)).Message, "2 cameras share");
+        }
+
+        [TestMethod]
+        public void Select_WithBothSet_ChecksTheNameOfTheCameraTheSerialSelects()
+        {
+            var devices = UvcDeviceLocator.List(new FakeEnumerator(Arducam(0, "SN0001"), Arducam(1, "SN0002"), Other(2, "X1")));
+            // The plain name matches whichever position the camera has; "#2" numbering is irrelevant once a serial picks it.
+            Assert.AreEqual(1, UvcDeviceLocator.Select("arducam usb camera", "SN0002", devices).Index);
+            Assert.AreEqual(1, UvcDeviceLocator.Select("Arducam USB Camera #2", "SN0002", devices).Index);
+            var error = Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Select("Arducam USB Camera", "X1", devices));
+            StringAssert.Contains(error.Message, "'Logitech Webcam', not 'Arducam USB Camera'");
+        }
+
+        [TestMethod]
+        public void Find_ThrowsWhenNoCameraIsConnected()
+        {
+            Assert.ThrowsException<InvalidOperationException>(() => UvcDeviceLocator.Find("", new UvcDeviceInfo[0]));
         }
     }
 }
@@ -116,15 +145,15 @@ namespace BFC.Bonsai.UVC.Tests
 namespace BFC.Bonsai.UVC.Tests
 {
     [TestClass]
-    public class DirectShowPnpEnumeratorTests
+    public class MediaFoundationEnumeratorTests
     {
         [TestMethod]
-        public void SystemEnumerator_ListsWithoutThrowingAndSerialsAreNonEmpty()
+        public void SystemEnumerator_ListsWithoutThrowingAndNamesAreNonEmpty()
         {
             foreach (var camera in UvcDeviceLocator.List())
             {
-                Console.WriteLine($"{camera.Serial} index={camera.DirectShowIndex} {camera.Vid:X4}:{camera.Pid:X4}");
-                Assert.IsFalse(string.IsNullOrEmpty(camera.Serial));
+                Console.WriteLine($"{camera.DisplayName} index={camera.Index} {camera.Vid:X4}:{camera.Pid:X4} serial={camera.SerialNumber ?? "(none)"}");
+                Assert.IsFalse(string.IsNullOrEmpty(camera.DisplayName));
             }
         }
     }
@@ -138,14 +167,14 @@ namespace BFC.Bonsai.UVC.Tests
         [TestMethod]
         public void PathToInstanceId_ConvertsMonikerToPnpInstanceId()
         {
-            var id = DirectShowPnpEnumerator.PathToInstanceId(@"@device:pnp:\\?\usb#vid_0c45&pid_6366&mi_00#7&183af011&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global");
+            var id = MediaFoundationEnumerator.PathToInstanceId(@"\\?\usb#vid_0c45&pid_6366&mi_00#7&183af011&0&0000#{65e8773d-8f56-11d0-a3b9-00a0c9223196}\global");
             Assert.AreEqual(@"USB\VID_0C45&PID_6366&MI_00\7&183AF011&0&0000", id);
         }
 
         [TestMethod]
         public void PathToInstanceId_ReturnsNullForUnrecognizedPath()
         {
-            Assert.IsNull(DirectShowPnpEnumerator.PathToInstanceId("not a device path"));
+            Assert.IsNull(MediaFoundationEnumerator.PathToInstanceId("not a device path"));
         }
     }
 }

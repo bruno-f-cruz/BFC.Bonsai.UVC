@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
-using OpenCV.Net;
+using System.Threading.Tasks;
 
 namespace BFC.Bonsai.UVC
 {
@@ -15,29 +15,17 @@ namespace BFC.Bonsai.UVC
     /// </summary>
     public sealed class UvcDevice : IDisposable
     {
-        static readonly string[] ControlNames =
-        {
-            SettingNames.Focus, SettingNames.Exposure, SettingNames.Gain, SettingNames.WhiteBalance,
-            SettingNames.Brightness, SettingNames.Contrast, SettingNames.Hue, SettingNames.Saturation,
-            SettingNames.Sharpness, SettingNames.Gamma, SettingNames.BacklightCompensation,
-        };
-
-        static readonly Dictionary<string, string> AutoFlagFor = new Dictionary<string, string>
-        {
-            [SettingNames.Focus] = SettingNames.AutoFocus,
-            [SettingNames.Exposure] = SettingNames.AutoExposure,
-            [SettingNames.WhiteBalance] = SettingNames.AutoWhiteBalance,
-        };
-
         const string StreamKey = "stream";
         const int MaxConsecutiveMissingFrames = 300;
 
         readonly ICameraBackendFactory factory;
-        readonly Subject<IplImage> frames = new Subject<IplImage>();
+        readonly Subject<UvcDataFrame> frames = new Subject<UvcDataFrame>();
         readonly ConcurrentQueue<string> pending = new ConcurrentQueue<string>();
+        readonly ConcurrentQueue<Action<ICameraBackend?>> actions = new ConcurrentQueue<Action<ICameraBackend?>>();
         readonly Thread thread;
         volatile bool stopRequested;
         volatile bool faulted;
+        volatile bool closed;
         volatile IReadOnlyDictionary<string, ControlRange>? ranges;
         volatile IReadOnlyList<VideoFormat> modes = new VideoFormat[0];
         long frameRateBits;
@@ -48,7 +36,7 @@ namespace BFC.Bonsai.UVC
             Settings = settings;
             this.factory = factory;
             settings.Changed += OnSettingChanged;
-            thread = new Thread(Run) { IsBackground = true, Name = "UVC " + info.Serial };
+            thread = new Thread(Run) { IsBackground = true, Name = "UVC " + info.DisplayName };
             thread.Start();
         }
 
@@ -58,8 +46,8 @@ namespace BFC.Bonsai.UVC
         /// <summary>Gets the settings shared by the node and the visualizer.</summary>
         public UvcSettings Settings { get; }
 
-        /// <summary>Gets the stream of captured frames. Each frame is a copy owned by the subscriber.</summary>
-        public IObservable<IplImage> Frames => frames;
+        /// <summary>Gets the stream of captured frames and their timestamps. Each frame is owned by the subscriber.</summary>
+        public IObservable<UvcDataFrame> Frames => frames;
 
         /// <summary>Gets a value indicating whether the capture thread stopped because of an error.</summary>
         public bool IsFaulted => faulted;
@@ -75,6 +63,44 @@ namespace BFC.Bonsai.UVC
         {
             var current = ranges;
             return current != null && current.TryGetValue(controlName, out var range) ? range : null;
+        }
+
+        /// <summary>
+        /// Runs <paramref name="action"/> on the capture thread with the open camera, after the camera opened and
+        /// between frames, and returns its result. Use it for anything the property table does not cover, such as
+        /// vendor extension units (<see cref="ICameraBackend.GetExtensionUnitControl"/>). The task fails if the
+        /// action throws, or is canceled if the camera closes first.
+        /// </summary>
+        public Task<T> InvokeAsync<T>(Func<ICameraBackend, T> action)
+        {
+            if (action == null) throw new ArgumentNullException(nameof(action));
+            var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            actions.Enqueue(backend =>
+            {
+                if (backend == null) { completion.TrySetCanceled(); return; }
+                try { completion.TrySetResult(action(backend)); }
+                catch (Exception ex) { completion.TrySetException(ex); }
+            });
+            // The capture thread may have exited between the check and the enqueue; flush so nothing waits forever.
+            if (closed) CancelPendingActions();
+            return completion.Task;
+        }
+
+        /// <summary>Runs <paramref name="action"/> on the capture thread with the open camera (see <see cref="InvokeAsync{T}"/>).</summary>
+        public Task InvokeAsync(Action<ICameraBackend> action)
+        {
+            if (action == null) throw new ArgumentNullException(nameof(action));
+            return InvokeAsync<object?>(backend => { action(backend); return null; });
+        }
+
+        void CancelPendingActions()
+        {
+            while (actions.TryDequeue(out var pendingAction)) pendingAction(null);
+        }
+
+        void RunActions(ICameraBackend backend)
+        {
+            while (actions.TryDequeue(out var pendingAction)) pendingAction(backend);
         }
 
         void OnSettingChanged(object? sender, SettingChangedEventArgs e)
@@ -100,11 +126,12 @@ namespace BFC.Bonsai.UVC
                 while (!stopRequested)
                 {
                     Drain(backend);
+                    RunActions(backend);
                     var frame = backend.QueryFrame();
                     if (frame == null)
                     {
                         if (++missing > MaxConsecutiveMissingFrames)
-                            throw new InvalidOperationException($"Camera '{Info.Serial}' stopped delivering frames.");
+                            throw new InvalidOperationException($"Camera '{Info.DisplayName}' stopped delivering frames.");
                         Thread.Sleep(10);
                         continue;
                     }
@@ -118,7 +145,7 @@ namespace BFC.Bonsai.UVC
                         rate = rate == 0 ? 1 / interval : rate * 0.9 + 0.1 / interval;
                         Interlocked.Exchange(ref frameRateBits, BitConverter.DoubleToInt64Bits(rate));
                     }
-                    frames.OnNext(frame.Clone());
+                    frames.OnNext(frame);
                 }
 
                 frames.OnCompleted();
@@ -132,6 +159,8 @@ namespace BFC.Bonsai.UVC
             {
                 Settings.Changed -= OnSettingChanged;
                 backend?.Dispose();
+                closed = true;
+                CancelPendingActions();
             }
         }
 
@@ -149,8 +178,14 @@ namespace BFC.Bonsai.UVC
                     backend.Modes,
                     Settings.Get<int?>(SettingNames.Width),
                     Settings.Get<int?>(SettingNames.Height),
-                    Settings.Get<string?>(SettingNames.PixelFormat));
-                if (error != null) throw new InvalidOperationException($"Camera '{Info.Serial}': {error}");
+                    Settings.Get<string?>(SettingNames.PixelFormat))
+                    ?? StreamModes.CheckRate(
+                        backend.Modes,
+                        Settings.Get<int?>(SettingNames.Width),
+                        Settings.Get<int?>(SettingNames.Height),
+                        Settings.Get<string?>(SettingNames.PixelFormat),
+                        Settings.Get<int?>(SettingNames.FrameRate));
+                if (error != null) throw new InvalidOperationException($"Camera '{Info.DisplayName}': {error}");
 
                 Interlocked.Exchange(ref frameRateBits, 0);
                 backend.ConfigureStream(
@@ -160,7 +195,7 @@ namespace BFC.Bonsai.UVC
                     Settings.Get<string?>(SettingNames.PixelFormat));
 
                 // Re-opening the stream may reset controls, so apply every explicitly set control again.
-                foreach (var control in ControlNames) keys.Add(control);
+                foreach (var control in CameraControls.All) keys.Add(control.Name);
             }
 
             foreach (var key in keys) ApplyControl(backend, key);
@@ -168,8 +203,8 @@ namespace BFC.Bonsai.UVC
 
         static string KeyFor(string settingName)
         {
-            foreach (var pair in AutoFlagFor)
-                if (settingName == pair.Value) return pair.Key;
+            var owner = CameraControls.FindByAutoName(settingName);
+            if (owner != null) return owner.Name;
             switch (settingName)
             {
                 case SettingNames.Width:
@@ -187,7 +222,8 @@ namespace BFC.Bonsai.UVC
             if (!backend.Ranges.TryGetValue(control, out var range)) return;
 
             var value = Settings.Get<int?>(control);
-            var auto = AutoFlagFor.TryGetValue(control, out var flag) ? Settings.Get<bool?>(flag) : null;
+            var autoName = CameraControls.Find(control)?.AutoName;
+            var auto = autoName != null ? Settings.Get<bool?>(autoName) : null;
 
             try
             {
@@ -197,7 +233,7 @@ namespace BFC.Bonsai.UVC
                     // Out-of-range values are rejected by the camera, so clamp them to what it reports.
                     var clamped = Math.Max(range.Min, Math.Min(range.Max, value.Value));
                     if (clamped != value.Value)
-                        Trace.TraceWarning($"Camera '{Info.Serial}': {control}={value.Value} is outside {range.Min}..{range.Max}; using {clamped}.");
+                        Trace.TraceWarning($"Camera '{Info.DisplayName}': {control}={value.Value} is outside {range.Min}..{range.Max}; using {clamped}.");
                     backend.SetControl(control, clamped, false);
                 }
                 else if (auto == false) backend.SetControl(control, range.Default, false);
@@ -205,7 +241,7 @@ namespace BFC.Bonsai.UVC
             catch (Exception ex)
             {
                 // A single control failing must not stop the video stream.
-                Trace.TraceWarning($"Camera '{Info.Serial}': failed to set {control}: {ex.Message}");
+                Trace.TraceWarning($"Camera '{Info.DisplayName}': failed to set {control}: {ex.Message}");
             }
         }
 

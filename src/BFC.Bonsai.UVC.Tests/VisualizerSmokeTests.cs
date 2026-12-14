@@ -86,7 +86,7 @@ namespace BFC.Bonsai.UVC.Tests
             {
                 var node = new UvcCapture
                 {
-                    SerialNumber = "SN0001",
+                    DeviceName = "SN0001",
                     Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), new FakeFactory()),
                 };
                 using (node.Generate().Subscribe(f => f.Dispose()))
@@ -128,7 +128,7 @@ namespace BFC.Bonsai.UVC.Tests
                 var factory = new FakeFactory();
                 var node = new UvcCapture
                 {
-                    SerialNumber = "SN0001",
+                    DeviceName = "SN0001",
                     Registry = new UvcDeviceRegistry(new FixedEnumerator("SN0001"), factory),
                 };
                 using (node.Generate().Subscribe(f => f.Dispose()))
